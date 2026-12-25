@@ -6,9 +6,9 @@ import { ARTWORKS, TOUR_MEDIA, type Artwork } from "@/data/artworks";
 import { Header } from "@/components/Header";
 import { SakuraCanvas } from "@/components/SakuraCanvas";
 import {
-  GALLERY_ROOMS,
-  PhotorealisticTour,
-} from "@/components/PhotorealisticTour";
+  CORRIDOR_ITEMS,
+  CorridorWalkthrough,
+} from "@/components/CorridorWalkthrough";
 import { ArtworkModal } from "@/components/ArtworkModal";
 import { IndexDrawer } from "@/components/IndexDrawer";
 
@@ -16,10 +16,9 @@ type ViewMode = "exterior" | "entering" | "interior";
 
 export function VirtualGallery() {
   const [viewMode, setViewMode] = useState<ViewMode>("exterior");
-  const [roomIndex, setRoomIndex] = useState(0);
-  const [transitioning, setTransitioning] = useState<
-    "none" | "forward" | "backward"
-  >("none");
+  const [zoneLabel, setZoneLabel] = useState("El patio exterior");
+  const [zoneIdx, setZoneIdx] = useState("00");
+  const [targetZ, setTargetZ] = useState<number | null>(null);
 
   const [selectedArtwork, setSelectedArtwork] = useState<Artwork | null>(null);
   const [indexOpen, setIndexOpen] = useState(false);
@@ -27,22 +26,15 @@ export function VirtualGallery() {
   const sakuraProgressRef = useRef(0);
   const overlayOpen = selectedArtwork !== null || indexOpen;
 
-  const currentRoom = GALLERY_ROOMS[roomIndex] ?? GALLERY_ROOMS[0];
-  const activeLabel =
-    viewMode === "exterior"
-      ? "El patio exterior"
-      : viewMode === "entering"
-      ? "El vestíbulo"
-      : currentRoom.name;
-
-  // Enter the gallery with a smooth axial dolly-in through the open glass pivot doors
   const handleEnterGallery = useCallback(() => {
     if (viewMode !== "exterior") return;
     setViewMode("entering");
+    setZoneLabel("El vestíbulo");
     sakuraProgressRef.current = 0.6;
     window.setTimeout(() => {
-      setRoomIndex(0);
       setViewMode("interior");
+      setZoneLabel("Pasillo I — Grafito");
+      setZoneIdx("01");
       sakuraProgressRef.current = 1;
     }, 850);
   }, [viewMode]);
@@ -50,92 +42,38 @@ export function VirtualGallery() {
   const handleExitToPatio = useCallback(() => {
     setSelectedArtwork(null);
     setIndexOpen(false);
+    setTargetZ(null);
     setViewMode("exterior");
+    setZoneLabel("El patio exterior");
+    setZoneIdx("00");
     sakuraProgressRef.current = 0;
   }, []);
 
-  // Spatial dolly-in / dolly-out room transition
-  const handleStepRoom = useCallback(
-    (dir: "prev" | "next") => {
-      if (transitioning !== "none") return;
-      const targetIdx =
-        dir === "next"
-          ? Math.min(GALLERY_ROOMS.length - 1, roomIndex + 1)
-          : Math.max(0, roomIndex - 1);
-      if (targetIdx === roomIndex) return;
-
-      setTransitioning(dir === "next" ? "forward" : "backward");
-      window.setTimeout(() => {
-        setRoomIndex(targetIdx);
-        setTransitioning("none");
-      }, 420);
-    },
-    [roomIndex, transitioning]
-  );
-
-  // Jump directly to a specific room + open artwork when selected from Index Drawer
-  const handleSelectFromIndex = useCallback((work: Artwork) => {
-    setIndexOpen(false);
-    const targetRoomIdx = GALLERY_ROOMS.findIndex((r) =>
-      r.artworkIds.includes(work.id)
-    );
-    if (targetRoomIdx !== -1) {
-      setRoomIndex(targetRoomIdx);
-    }
-    setViewMode("interior");
-    sakuraProgressRef.current = 1;
-    setSelectedArtwork(work);
-  }, []);
-
-  // Wheel & Keyboard navigation across exterior + photorealistic rooms
+  // Exterior shortcut to enter
   useEffect(() => {
-    if (overlayOpen) return;
-
-    let wheelLock = false;
+    if (viewMode !== "exterior" || overlayOpen) return;
     const onWheel = (e: WheelEvent) => {
-      if (wheelLock || Math.abs(e.deltaY) < 28) return;
-      wheelLock = true;
-      window.setTimeout(() => {
-        wheelLock = false;
-      }, 750);
-
-      if (viewMode === "exterior" && e.deltaY > 0) {
-        handleEnterGallery();
-      } else if (viewMode === "interior") {
-        if (e.deltaY > 0) handleStepRoom("next");
-        else if (roomIndex === 0) handleExitToPatio();
-        else handleStepRoom("prev");
-      }
+      if (e.deltaY > 18) handleEnterGallery();
     };
-
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === " ") {
+      if (
+        e.key === "ArrowUp" ||
+        e.key === "ArrowDown" ||
+        e.key === "Enter" ||
+        e.key === " " ||
+        e.code === "KeyW"
+      ) {
         e.preventDefault();
-        if (viewMode === "exterior") handleEnterGallery();
-        else handleStepRoom("next");
-      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-        e.preventDefault();
-        if (viewMode === "interior") {
-          if (roomIndex === 0) handleExitToPatio();
-          else handleStepRoom("prev");
-        }
+        handleEnterGallery();
       }
     };
-
     window.addEventListener("wheel", onWheel, { passive: true });
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [
-    viewMode,
-    roomIndex,
-    overlayOpen,
-    handleEnterGallery,
-    handleExitToPatio,
-    handleStepRoom,
-  ]);
+  }, [viewMode, overlayOpen, handleEnterGallery]);
 
   // Escape closes modals
   useEffect(() => {
@@ -149,7 +87,18 @@ export function VirtualGallery() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedArtwork, indexOpen]);
 
-  // Lightbox prev/next navigation
+  // Clicking an artwork in Index Drawer walks straight to it in the corridor
+  const handleSelectFromIndex = useCallback((work: Artwork) => {
+    setIndexOpen(false);
+    setViewMode("interior");
+    sakuraProgressRef.current = 1;
+    const item = CORRIDOR_ITEMS.find((c) => c.artwork.id === work.id);
+    if (item) {
+      setTargetZ(Math.max(0, item.zPos - 4.2));
+    }
+    setSelectedArtwork(work);
+  }, []);
+
   const handleModalNavigate = useCallback((direction: "prev" | "next") => {
     setSelectedArtwork((current) => {
       if (!current) return null;
@@ -160,32 +109,33 @@ export function VirtualGallery() {
           ? (idx + 1) % ARTWORKS.length
           : (idx - 1 + ARTWORKS.length) % ARTWORKS.length;
       const nextWork = ARTWORKS[nextIdx];
-      const targetRoomIdx = GALLERY_ROOMS.findIndex((r) =>
-        r.artworkIds.includes(nextWork.id)
-      );
-      if (targetRoomIdx !== -1) setRoomIndex(targetRoomIdx);
+      const item = CORRIDOR_ITEMS.find((c) => c.artwork.id === nextWork.id);
+      if (item) setTargetZ(Math.max(0, item.zPos - 4.2));
       return nextWork;
     });
   }, []);
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#0E0E0D] text-[#F4F1EA]">
-      {/* Subtle Film Grain Overlay */}
       <div aria-hidden="true" className="film-grain" />
 
-      {/* Photorealistic Interior Rooms */}
+      {/* Continuous Photorealistic Corridor Walkthrough */}
       {viewMode === "interior" && (
-        <PhotorealisticTour
-          roomIndex={roomIndex}
-          transitioning={transitioning}
-          onStepRoom={handleStepRoom}
-          onExitToPatio={handleExitToPatio}
+        <CorridorWalkthrough
+          active={!overlayOpen}
+          targetZ={targetZ}
+          onClearTargetZ={() => setTargetZ(null)}
           onSelectArtwork={(work) => setSelectedArtwork(work)}
+          onExitToPatio={handleExitToPatio}
           onOpenIndex={() => setIndexOpen(true)}
+          onZoneChange={(label, idx) => {
+            setZoneLabel(label);
+            setZoneIdx(idx);
+          }}
         />
       )}
 
-      {/* Exterior Patio Stage (6ab12de0.jpeg + Sakura + Dolly-In) */}
+      {/* Exterior Patio Stage */}
       {viewMode !== "interior" && (
         <section
           aria-label="El patio exterior"
@@ -233,8 +183,8 @@ export function VirtualGallery() {
               </h1>
 
               <p className="mt-6 max-w-md text-sm font-light leading-relaxed text-[#F4F1EA]/80 md:text-base">
-                Del carboncillo al acrílico. Un recorrido virtual fotorrealista
-                por los dibujos y lienzos del artista.
+                Del carboncillo al acrílico. Camina libremente por los pasillos
+                fotorrealistas de la galería.
               </p>
 
               <div className="mt-9">
@@ -257,24 +207,23 @@ export function VirtualGallery() {
         </section>
       )}
 
-      {/* Fixed Editorial Header */}
       <Header
-        activeLabel={activeLabel}
+        activeLabel={zoneLabel}
         onOpenIndex={() => setIndexOpen(true)}
         onGoHome={handleExitToPatio}
       />
 
-      {/* Fixed Bottom HUD */}
+      {/* Bottom HUD */}
       <footer className="pointer-events-none fixed bottom-0 left-0 right-0 z-30">
-        <div className="mx-auto flex max-w-[1600px] items-end justify-between px-6 py-5 md:px-12 md:py-6">
-          <div className="flex items-center gap-3 text-[11px] uppercase tracking-[0.18em] text-[#F4F1EA]/75">
+        <div className="mx-auto flex max-w-[1600px] items-end justify-between px-6 py-4 md:px-12 md:py-5">
+          <div className="flex items-center gap-3 text-[10px] uppercase tracking-[0.18em] text-[#F4F1EA]/75">
             <span className="text-[#C8A96A]">
-              {viewMode === "exterior" ? "↓" : "↔"}
+              {viewMode === "exterior" ? "↓" : "✦"}
             </span>
             <span>
               {viewMode === "exterior"
                 ? "Desliza o haz clic para entrar"
-                : "Haz clic en cualquier obra o usa las flechas"}
+                : "WASD / Flechas para caminar · Arrastra para mirar · Clic en un cuadro"}
             </span>
           </div>
 
@@ -284,28 +233,24 @@ export function VirtualGallery() {
                 Punto de vista
               </span>
               <span className="mt-0.5 font-serif text-base italic text-[#F4F1EA] md:text-lg">
-                {activeLabel}
+                {zoneLabel}
               </span>
             </div>
             <div className="border-l border-[#F4F1EA]/20 pl-4 text-xs tracking-[0.2em]">
-              <span className="text-[#C8A96A]">
-                {viewMode === "exterior" ? "00" : currentRoom.index}
-              </span>
+              <span className="text-[#C8A96A]">{zoneIdx}</span>
               <span className="mx-1 text-[#F4F1EA]/35">/</span>
-              <span>05</span>
+              <span>03</span>
             </div>
           </div>
         </div>
       </footer>
 
-      {/* Lightbox Modal with Texture Zoom */}
       <ArtworkModal
         artwork={selectedArtwork}
         onClose={() => setSelectedArtwork(null)}
         onNavigate={handleModalNavigate}
       />
 
-      {/* Catalog Index Drawer */}
       <IndexDrawer
         open={indexOpen}
         artworks={ARTWORKS}
