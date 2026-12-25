@@ -8,6 +8,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ARTWORKS, TOUR_MEDIA, type Artwork } from "@/data/artworks";
 
 interface PaintingPlacement {
@@ -367,14 +368,18 @@ export function VirtualMuseum3D({
     floorOverlay.receiveShadow = true;
     scene.add(floorOverlay);
 
+    // Group all procedural architecture so it can be cleanly swapped when a baked .glb is loaded
+    const proceduralGroup = new THREE.Group();
+    scene.add(proceduralGroup);
+
     // Baseboards
     const baseboardGeo = new THREE.BoxGeometry(0.06, 0.11, HALL_DEPTH);
     const leftBase = new THREE.Mesh(baseboardGeo, charredWoodMat);
     leftBase.position.set(-HALL_HALF_W + 0.03, 0.055, -HALL_DEPTH / 2);
-    scene.add(leftBase);
+    proceduralGroup.add(leftBase);
     const rightBase = leftBase.clone();
     rightBase.position.x = HALL_HALF_W - 0.03;
-    scene.add(rightBase);
+    proceduralGroup.add(rightBase);
 
     // Ceiling & Architectural Arch Ribs
     const ceiling = new THREE.Mesh(
@@ -383,7 +388,7 @@ export function VirtualMuseum3D({
     );
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.set(0, HALL_H, -HALL_DEPTH / 2);
-    scene.add(ceiling);
+    proceduralGroup.add(ceiling);
 
     // Architectural concrete ceiling beams framing the hall rhythm (clean flush minimalism)
     for (let bz = -7.8; bz >= -28; bz -= 10.0) {
@@ -392,7 +397,7 @@ export function VirtualMuseum3D({
         wallMat
       );
       soffit.position.set(0, HALL_H - 0.16, bz);
-      scene.add(soffit);
+      proceduralGroup.add(soffit);
     }
 
     // Perimeter Walls
@@ -403,7 +408,7 @@ export function VirtualMuseum3D({
     leftWall.rotation.y = Math.PI / 2;
     leftWall.position.set(-HALL_HALF_W, HALL_H / 2, -HALL_DEPTH / 2);
     leftWall.receiveShadow = true;
-    scene.add(leftWall);
+    proceduralGroup.add(leftWall);
 
     const rightWall = new THREE.Mesh(
       new THREE.PlaneGeometry(HALL_DEPTH, HALL_H),
@@ -412,7 +417,7 @@ export function VirtualMuseum3D({
     rightWall.rotation.y = -Math.PI / 2;
     rightWall.position.set(HALL_HALF_W, HALL_H / 2, -HALL_DEPTH / 2);
     rightWall.receiveShadow = true;
-    scene.add(rightWall);
+    proceduralGroup.add(rightWall);
 
     const farWall = new THREE.Mesh(
       new THREE.PlaneGeometry(HALL_HALF_W * 2, HALL_H),
@@ -420,7 +425,7 @@ export function VirtualMuseum3D({
     );
     farWall.position.set(0, HALL_H / 2, -HALL_DEPTH);
     farWall.receiveShadow = true;
-    scene.add(farWall);
+    proceduralGroup.add(farWall);
 
     // Entrance Wall (Z = 0) with Board-formed Concrete Pillars & Sunset Courtyard Backdrop
     const pillarL = new THREE.Mesh(
@@ -428,17 +433,17 @@ export function VirtualMuseum3D({
       wallMat
     );
     pillarL.position.set(-2.6, HALL_H / 2, 0);
-    scene.add(pillarL);
+    proceduralGroup.add(pillarL);
     const pillarR = pillarL.clone();
     pillarR.position.x = 2.6;
-    scene.add(pillarR);
+    proceduralGroup.add(pillarR);
 
     const lintel = new THREE.Mesh(
       new THREE.BoxGeometry(HALL_HALF_W * 2, 0.95, 0.55),
       charredWoodMat
     );
     lintel.position.set(0, HALL_H - 0.475, 0);
-    scene.add(lintel);
+    proceduralGroup.add(lintel);
 
     const textureLoader = new THREE.TextureLoader();
     const patioTex = textureLoader.load(TOUR_MEDIA.entranceImage);
@@ -449,7 +454,7 @@ export function VirtualMuseum3D({
     );
     patioBackdrop.rotation.y = Math.PI;
     patioBackdrop.position.set(0, 2.5, 2.2);
-    scene.add(patioBackdrop);
+    proceduralGroup.add(patioBackdrop);
 
     // Central Architectural Partition Wall
     const partition = new THREE.Mesh(
@@ -459,7 +464,55 @@ export function VirtualMuseum3D({
     partition.position.set(0, 1.85, -17.0);
     partition.castShadow = true;
     partition.receiveShadow = true;
-    scene.add(partition);
+    proceduralGroup.add(partition);
+
+    // Automatic Baked Lightmap .glb Architectural Scene Loader
+    // Drop a Blender Cycles / Unreal baked gallery at public/models/gallery.glb
+    // (or drag-and-drop a .glb file onto the browser window) to replace procedural walls automatically.
+    const gltfLoader = new GLTFLoader();
+    let customModel: THREE.Object3D | null = null;
+
+    const loadBakedModel = (url: string) => {
+      gltfLoader.load(
+        url,
+        (gltf) => {
+          if (customModel) scene.remove(customModel);
+          customModel = gltf.scene;
+          customModel.traverse((child) => {
+            if ((child as THREE.Mesh).isMesh) {
+              child.receiveShadow = true;
+            }
+          });
+          scene.add(customModel);
+          proceduralGroup.visible = false;
+        },
+        undefined,
+        () => {
+          // No custom /models/gallery.glb yet — keep clean procedural architecture
+        }
+      );
+    };
+
+    // Check if public/models/gallery.glb exists
+    fetch("/models/gallery.glb", { method: "HEAD" })
+      .then((res) => {
+        if (res.ok) loadBakedModel("/models/gallery.glb");
+      })
+      .catch(() => {});
+
+    const onDragOver = (e: DragEvent) => {
+      e.preventDefault();
+    };
+    const onDrop = (e: DragEvent) => {
+      e.preventDefault();
+      const file = e.dataTransfer?.files?.[0];
+      if (file && file.name.toLowerCase().endsWith(".glb")) {
+        const blobUrl = URL.createObjectURL(file);
+        loadBakedModel(blobUrl);
+      }
+    };
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("drop", onDrop);
 
     // Warm Architectural Lighting
     scene.add(new THREE.AmbientLight("#f6ead8", 0.52));
@@ -872,6 +925,8 @@ export function VirtualMuseum3D({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("drop", onDrop);
       envTex.dispose();
       pmrem.dispose();
       composer.dispose();
