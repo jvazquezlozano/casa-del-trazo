@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-obsidian: #0E0E0D;
+  --color-obsidian-soft: #161513;
+  --color-bone: #F4F1EA;
+  --color-bone-muted: rgba(244, 241, 234, 0.62);
+  --color-gold: #C8A96A;
+  --color-hairline: rgba(244, 241, 234, 0.14);
+  --font-serif: var(--font-serif), "Cormorant Garamond", Georgia, serif;
+  --font-sans: var(--font-sans), "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+:root {
+  --bg-obsidian: #0E0E0D;
+  --text-bone: #F4F1EA;
+  --accent-gold: #C8A96A;
+  --border-hairline: rgba(244, 241, 234, 0.14);
+}
+
+html {
+  background-color: var(--bg-obsidian);
+  color: var(--text-bone);
+  touch-action: pan-y;
+}
+
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/* Subtle film grain overlay (opacity: 0.03) */
+.film-grain {
+  position: fixed;
+  inset: -50%;
+  width: 200%;
+  height: 200%;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grainShift 8s steps(10) infinite;
+}
+
+@keyframes grainShift {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-2%, 2%); }
+  40% { transform: translate(2%, -1%); }
+  60% { transform: translate(-1%, -2%); }
+  80% { transform: translate(1%, 2%); }
+}
+
+/* Editorial scrollbar hiding for clean horizontal/drawer scrolling */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Hairline border utilities */
+.hairline-t {
+  border-top: 1px solid var(--border-hairline);
+}
+.hairline-b {
+  border-bottom: 1px solid var(--border-hairline);
+}
+.hairline-l {
+  border-left: 1px solid var(--border-hairline);
+}
+.hairline-r {
+  border-right: 1px solid var(--border-hairline);
+}
+.hairline {
+  border: 1px solid var(--border-hairline);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .film-grain {
+    animation: none;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}
