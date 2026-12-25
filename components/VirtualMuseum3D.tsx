@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { ARTWORKS, type Artwork } from "@/data/artworks";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { ARTWORKS, TOUR_MEDIA, type Artwork } from "@/data/artworks";
 
 interface PaintingPlacement {
   artwork: Artwork;
@@ -12,15 +13,11 @@ interface PaintingPlacement {
   viewYaw: number;
 }
 
-const EYE_HEIGHT = 1.68;
-const HALL_HALF_W = 7.5;
+const EYE_HEIGHT = 1.66;
+const HALL_HALF_W = 7.2;
 const HALL_DEPTH = 34;
-const HALL_H = 4.6;
+const HALL_H = 4.5;
 
-/**
- * Compute architectural wall placements for all 16 artworks across
- * Left Wall, Central Partition (both faces), Far Focal Wall, and Right Wall.
- */
 function buildPlacements(): PaintingPlacement[] {
   const specs: Array<{
     pos: [number, number, number];
@@ -28,34 +25,33 @@ function buildPlacements(): PaintingPlacement[] {
     normal: [number, number, number];
   }> = [
     // 01-05: West (Left) Wall
-    { pos: [-7.42, 1.85, -5.0], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [-7.42, 1.85, -10.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [-7.42, 1.85, -16.0], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [-7.42, 1.85, -21.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [-7.42, 1.85, -27.0], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    // 06-08: Central Partition (West face)
-    { pos: [-0.34, 1.85, -11.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [-0.34, 1.85, -17.0], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [-0.34, 1.85, -22.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    // 09-11: Central Partition (East face)
-    { pos: [0.34, 1.85, -22.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [0.34, 1.85, -17.0], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [0.34, 1.85, -11.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    { pos: [-7.12, 1.82, -5.2], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    { pos: [-7.12, 1.82, -10.7], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    { pos: [-7.12, 1.82, -16.2], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    { pos: [-7.12, 1.82, -21.7], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    { pos: [-7.12, 1.82, -27.2], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    // 06-08: Central Architectural Partition (West face)
+    { pos: [-0.36, 1.82, -11.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    { pos: [-0.36, 1.82, -17.0], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    { pos: [-0.36, 1.82, -22.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    // 09-11: Central Architectural Partition (East face)
+    { pos: [0.36, 1.82, -22.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    { pos: [0.36, 1.82, -17.0], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    { pos: [0.36, 1.82, -11.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
     // 12-14: East (Right) Wall
-    { pos: [7.42, 1.85, -26.0], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [7.42, 1.85, -17.0], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [7.42, 1.85, -8.0], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    { pos: [7.12, 1.82, -26.2], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    { pos: [7.12, 1.82, -17.0], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    { pos: [7.12, 1.82, -7.8], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
     // 15-16: Far North Focal Wall
-    { pos: [-3.2, 1.9, -33.92], rotY: 0, normal: [0, 0, 1] },
-    { pos: [3.2, 1.9, -33.92], rotY: 0, normal: [0, 0, 1] },
+    { pos: [-3.1, 1.88, -33.92], rotY: 0, normal: [0, 0, 1] },
+    { pos: [3.1, 1.88, -33.92], rotY: 0, normal: [0, 0, 1] },
   ];
 
   return ARTWORKS.map((artwork, i) => {
     const s = specs[i];
-    const dist = 2.75;
+    const dist = 2.65;
     const vx = s.pos[0] + s.normal[0] * dist;
     const vz = s.pos[2] + s.normal[2] * dist;
-    // Yaw so camera looks straight at painting (-normal direction)
     const lookDx = -s.normal[0];
     const lookDz = -s.normal[2];
     const viewYaw = Math.atan2(-lookDx, -lookDz);
@@ -72,16 +68,111 @@ function buildPlacements(): PaintingPlacement[] {
 
 export const PLACEMENTS = buildPlacements();
 
+/**
+ * Generates realistic troweled Venetian plaster / warm travertine textures
+ * matching the sunlit interior visible through the doors of 6ab12de0.jpeg.
+ */
+function createPlasterTexture(
+  baseRgb: [number, number, number],
+  variation: number,
+  seams = false
+): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+  const size = 512;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext("2d")!;
+
+  const b = document.createElement("canvas");
+  b.width = size;
+  b.height = size;
+  const bCtx = b.getContext("2d")!;
+
+  ctx.fillStyle = `rgb(${baseRgb[0]},${baseRgb[1]},${baseRgb[2]})`;
+  ctx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = "rgb(128,128,128)";
+  bCtx.fillRect(0, 0, size, size);
+
+  // Soft cloudy mineral patches (troweled plaster / honed stone)
+  for (let i = 0; i < 140; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const r = 28 + Math.random() * 90;
+    const delta = (Math.random() - 0.5) * variation;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    const rr = Math.min(255, Math.max(0, Math.round(baseRgb[0] + delta)));
+    const gg = Math.min(255, Math.max(0, Math.round(baseRgb[1] + delta * 0.95)));
+    const bb = Math.min(255, Math.max(0, Math.round(baseRgb[2] + delta * 0.85)));
+    g.addColorStop(0, `rgba(${rr},${gg},${bb},0.22)`);
+    g.addColorStop(1, `rgba(${rr},${gg},${bb},0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+
+    const bv = Math.min(255, Math.max(0, Math.round(128 + delta * 1.4)));
+    const bg = bCtx.createRadialGradient(x, y, 2, x, y, r);
+    bg.addColorStop(0, `rgba(${bv},${bv},${bv},0.25)`);
+    bg.addColorStop(1, `rgba(${bv},${bv},${bv},0)`);
+    bCtx.fillStyle = bg;
+    bCtx.fillRect(0, 0, size, size);
+  }
+
+  // Fine mineral grain
+  const imgData = ctx.getImageData(0, 0, size, size);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (Math.random() - 0.5) * 9;
+    d[i] = Math.min(255, Math.max(0, d[i] + n));
+    d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + n));
+    d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + n));
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  if (seams) {
+    ctx.strokeStyle = "rgba(65, 55, 45, 0.16)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(0.75, 0.75, size - 1.5, size - 1.5);
+    bCtx.strokeStyle = "rgba(80, 80, 80, 0.4)";
+    bCtx.lineWidth = 2;
+    bCtx.strokeRect(1, 1, size - 2, size - 2);
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bump = new THREE.CanvasTexture(b);
+  bump.wrapS = THREE.RepeatWrapping;
+  bump.wrapT = THREE.RepeatWrapping;
+
+  return { map, bump };
+}
+
+/**
+ * Soft warm museum spotlight wall-wash decal texture.
+ */
+function createLightWashTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 512;
+  const ctx = c.getContext("2d")!;
+  const grad = ctx.createRadialGradient(128, 70, 12, 128, 220, 240);
+  grad.addColorStop(0, "rgba(255, 236, 198, 0.52)");
+  grad.addColorStop(0.35, "rgba(255, 224, 175, 0.22)");
+  grad.addColorStop(0.75, "rgba(255, 212, 158, 0.06)");
+  grad.addColorStop(1, "rgba(255, 212, 158, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 512);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 interface VirtualMuseum3DProps {
-  /** Whether the user is currently inside the 3D gallery (controls active) */
   active: boolean;
-  /** External request to glide camera to a specific artwork id */
   focusArtworkId: string | null;
-  /** Callback when user clicks a painting already in front of them or requests modal */
   onInspectArtwork: (artwork: Artwork) => void;
-  /** Callback when the nearest / focused artwork changes */
   onFocusedChange: (artwork: Artwork | null) => void;
-  /** Callback when camera room changes */
   onRoomChange: (roomLabel: string) => void;
 }
 
@@ -100,7 +191,6 @@ export function VirtualMuseum3D({
 
   const [hoveredTitle, setHoveredTitle] = useState<string | null>(null);
 
-  // Camera target ref for smooth programmatic gliding
   const glideTargetRef = useRef<{
     pos: THREE.Vector3;
     yaw: number;
@@ -118,7 +208,6 @@ export function VirtualMuseum3D({
     onRoomRef.current = onRoomChange;
   }, [onInspectArtwork, onFocusedChange, onRoomChange]);
 
-  // Respond to external focusArtworkId (from Index Drawer or Guided Tour buttons)
   useEffect(() => {
     if (!focusArtworkId) return;
     const placement = PLACEMENTS.find((p) => p.artwork.id === focusArtworkId);
@@ -136,18 +225,17 @@ export function VirtualMuseum3D({
     const container = mountRef.current;
     if (!container) return;
 
-    // Scene & Renderer
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#0e0e0d");
-    scene.fog = new THREE.FogExp2("#0e0e0d", 0.018);
+    scene.background = new THREE.Color("#2b241d");
+    scene.fog = new THREE.FogExp2("#26201a", 0.011);
 
     const camera = new THREE.PerspectiveCamera(
-      58,
+      56,
       container.clientWidth / container.clientHeight,
       0.1,
       90
     );
-    camera.position.set(0, EYE_HEIGHT, -2.8);
+    camera.position.set(0, EYE_HEIGHT, -2.6);
     camera.rotation.order = "YXZ";
 
     const renderer = new THREE.WebGLRenderer({
@@ -157,82 +245,81 @@ export function VirtualMuseum3D({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.06;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
-    // Procedural subtle concrete/stone texture
-    const makeSurfaceTexture = (
-      baseHex: string,
-      noiseAmt: number,
-      gridLines = false
-    ) => {
-      const c = document.createElement("canvas");
-      c.width = 512;
-      c.height = 512;
-      const ctx = c.getContext("2d")!;
-      ctx.fillStyle = baseHex;
-      ctx.fillRect(0, 0, 512, 512);
+    // Photorealistic IBL Environment
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.42;
 
-      const imgData = ctx.getImageData(0, 0, 512, 512);
-      const d = imgData.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const n = (Math.random() - 0.5) * noiseAmt;
-        d[i] = Math.min(255, Math.max(0, d[i] + n));
-        d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + n));
-        d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + n));
-      }
-      ctx.putImageData(imgData, 0, 0);
+    // Warm architectural textures matching 6ab12de0.jpeg
+    const wallPlaster = createPlasterTexture([198, 184, 165], 24, false);
+    wallPlaster.map.repeat.set(7, 2);
+    wallPlaster.bump.repeat.set(7, 2);
 
-      if (gridLines) {
-        ctx.strokeStyle = "rgba(0,0,0,0.22)";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(1, 1, 510, 510);
-      }
+    const floorStone = createPlasterTexture([132, 120, 106], 20, true);
+    floorStone.map.repeat.set(9, 20);
+    floorStone.bump.repeat.set(9, 20);
 
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      return tex;
-    };
+    const ceilingPlaster = createPlasterTexture([176, 162, 144], 16, false);
+    ceilingPlaster.map.repeat.set(6, 14);
 
-    const floorTex = makeSurfaceTexture("#1b1a18", 16, true);
-    floorTex.repeat.set(8, 18);
-    const wallTex = makeSurfaceTexture("#252320", 14, false);
-    wallTex.repeat.set(6, 2);
-
-    // Materials
     const floorMat = new THREE.MeshStandardMaterial({
-      map: floorTex,
-      roughness: 0.34,
-      metalness: 0.12,
+      map: floorStone.map,
+      bumpMap: floorStone.bump,
+      bumpScale: 0.006,
+      roughness: 0.24,
+      metalness: 0.08,
     });
+
     const wallMat = new THREE.MeshStandardMaterial({
-      map: wallTex,
-      roughness: 0.88,
-      metalness: 0.04,
+      map: wallPlaster.map,
+      bumpMap: wallPlaster.bump,
+      bumpScale: 0.012,
+      roughness: 0.84,
+      metalness: 0.02,
     });
+
     const ceilingMat = new THREE.MeshStandardMaterial({
-      color: "#151412",
+      map: ceilingPlaster.map,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+
+    const charredWoodMat = new THREE.MeshStandardMaterial({
+      color: "#221d18",
+      roughness: 0.72,
+      metalness: 0.08,
+    });
+
+    const bronzeMat = new THREE.MeshStandardMaterial({
+      color: "#2b251e",
+      roughness: 0.35,
+      metalness: 0.78,
+    });
+
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: "#c8a96a",
+      roughness: 0.28,
+      metalness: 0.85,
+    });
+
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: "#1b1815",
+      roughness: 0.38,
+      metalness: 0.25,
+    });
+
+    const matBoardMat = new THREE.MeshStandardMaterial({
+      color: "#f2ede4",
       roughness: 0.92,
     });
-    const woodBeamMat = new THREE.MeshStandardMaterial({
-      color: "#1c1814",
-      roughness: 0.78,
-    });
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: "#121110",
-      roughness: 0.45,
-      metalness: 0.2,
-    });
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: "#C8A96A",
-      roughness: 0.35,
-      metalness: 0.75,
-    });
-    const matBoardMat = new THREE.MeshStandardMaterial({
-      color: "#EAE5DC",
-      roughness: 0.9,
-    });
+
+    const bulbMat = new THREE.MeshBasicMaterial({ color: "#fff3db" });
 
     // Floor
     const floor = new THREE.Mesh(
@@ -241,8 +328,17 @@ export function VirtualMuseum3D({
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, 0, -HALL_DEPTH / 2);
-    floor.name = "gallery-floor";
+    floor.receiveShadow = true;
     scene.add(floor);
+
+    // Subtle dark architectural baseboard trim
+    const baseboardGeo = new THREE.BoxGeometry(0.06, 0.11, HALL_DEPTH);
+    const leftBase = new THREE.Mesh(baseboardGeo, charredWoodMat);
+    leftBase.position.set(-HALL_HALF_W + 0.03, 0.055, -HALL_DEPTH / 2);
+    scene.add(leftBase);
+    const rightBase = leftBase.clone();
+    rightBase.position.x = HALL_HALF_W - 0.03;
+    scene.add(rightBase);
 
     // Ceiling
     const ceiling = new THREE.Mesh(
@@ -253,23 +349,41 @@ export function VirtualMuseum3D({
     ceiling.position.set(0, HALL_H, -HALL_DEPTH / 2);
     scene.add(ceiling);
 
-    // Architectural Shou Sugi Ban ceiling beams + recessed warm light strips
-    for (let z = -3; z >= -32; z -= 4.2) {
-      const beam = new THREE.Mesh(
-        new THREE.BoxGeometry(HALL_HALF_W * 2, 0.24, 0.22),
-        woodBeamMat
+    // Recessed architectural track-lighting rails (just like inside 6ab12de0.jpeg)
+    [-5.4, -1.9, 1.9, 5.4].forEach((tx) => {
+      const rail = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.06, HALL_DEPTH - 2),
+        bronzeMat
       );
-      beam.position.set(0, HALL_H - 0.12, z);
-      scene.add(beam);
-    }
+      rail.position.set(tx, HALL_H - 0.03, -HALL_DEPTH / 2);
+      scene.add(rail);
 
-    // Perimeter Walls
+      for (let tz = -3.5; tz >= -31.5; tz -= 3.5) {
+        const canister = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055, 0.065, 0.16, 12),
+          bronzeMat
+        );
+        canister.position.set(tx, HALL_H - 0.12, tz);
+        scene.add(canister);
+
+        const bulb = new THREE.Mesh(
+          new THREE.CircleGeometry(0.045, 12),
+          bulbMat
+        );
+        bulb.rotation.x = Math.PI / 2;
+        bulb.position.set(tx, HALL_H - 0.205, tz);
+        scene.add(bulb);
+      }
+    });
+
+    // Perimeter Warm Plaster Walls
     const leftWall = new THREE.Mesh(
       new THREE.PlaneGeometry(HALL_DEPTH, HALL_H),
       wallMat
     );
     leftWall.rotation.y = Math.PI / 2;
     leftWall.position.set(-HALL_HALF_W, HALL_H / 2, -HALL_DEPTH / 2);
+    leftWall.receiveShadow = true;
     scene.add(leftWall);
 
     const rightWall = new THREE.Mesh(
@@ -278,6 +392,7 @@ export function VirtualMuseum3D({
     );
     rightWall.rotation.y = -Math.PI / 2;
     rightWall.position.set(HALL_HALF_W, HALL_H / 2, -HALL_DEPTH / 2);
+    rightWall.receiveShadow = true;
     scene.add(rightWall);
 
     const farWall = new THREE.Mesh(
@@ -285,96 +400,130 @@ export function VirtualMuseum3D({
       wallMat
     );
     farWall.position.set(0, HALL_H / 2, -HALL_DEPTH);
+    farWall.receiveShadow = true;
     scene.add(farWall);
 
-    // Entrance wall (behind player at Z = 0) with glowing glass doorway portal
-    const entranceWallLeft = new THREE.Mesh(
-      new THREE.BoxGeometry(5.2, HALL_H, 0.35),
+    // Entrance Wall (Z = 0): Board-formed concrete pillars + glass pivot doors + outdoor sunset courtyard
+    const pillarL = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, HALL_H, 0.55),
       wallMat
     );
-    entranceWallLeft.position.set(-4.9, HALL_H / 2, 0);
-    scene.add(entranceWallLeft);
+    pillarL.position.set(-2.6, HALL_H / 2, 0);
+    scene.add(pillarL);
 
-    const entranceWallRight = new THREE.Mesh(
-      new THREE.BoxGeometry(5.2, HALL_H, 0.35),
-      wallMat
+    const pillarR = pillarL.clone();
+    pillarR.position.x = 2.6;
+    scene.add(pillarR);
+
+    const lintel = new THREE.Mesh(
+      new THREE.BoxGeometry(HALL_HALF_W * 2, 0.9, 0.55),
+      charredWoodMat
     );
-    entranceWallRight.position.set(4.9, HALL_H / 2, 0);
-    scene.add(entranceWallRight);
+    lintel.position.set(0, HALL_H - 0.45, 0);
+    scene.add(lintel);
 
-    const entranceLintel = new THREE.Mesh(
-      new THREE.BoxGeometry(4.6, 1.1, 0.35),
-      wallMat
+    // Open glass pivot door frames
+    const doorFrameL = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 3.6, 1.4),
+      bronzeMat
     );
-    entranceLintel.position.set(0, HALL_H - 0.55, 0);
-    scene.add(entranceLintel);
+    doorFrameL.position.set(-1.95, 1.8, -0.7);
+    scene.add(doorFrameL);
+    const doorFrameR = doorFrameL.clone();
+    doorFrameR.position.x = 1.95;
+    scene.add(doorFrameR);
 
-    // Sunset exterior glow visible through the entrance doorway
-    const portalGlow = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.8, 3.6),
-      new THREE.MeshBasicMaterial({ color: "#3d2f24" })
+    // Exterior sunset patio backdrop visible when you look back toward the entrance
+    const textureLoader = new THREE.TextureLoader();
+    const patioTex = textureLoader.load(TOUR_MEDIA.entranceImage);
+    patioTex.colorSpace = THREE.SRGBColorSpace;
+    const patioBackdrop = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 9),
+      new THREE.MeshBasicMaterial({ map: patioTex })
     );
-    portalGlow.rotation.y = Math.PI;
-    portalGlow.position.set(0, 1.8, 0.3);
-    scene.add(portalGlow);
+    patioBackdrop.rotation.y = Math.PI;
+    patioBackdrop.position.set(0, 2.5, 2.2);
+    scene.add(patioBackdrop);
 
-    // Central Architectural Partition Wall (divides Sala I & Sala II)
+    // Central Architectural Partition Wall (warm plaster)
     const partition = new THREE.Mesh(
-      new THREE.BoxGeometry(0.6, 3.7, 16.5),
+      new THREE.BoxGeometry(0.62, 3.65, 16.5),
       wallMat
     );
-    partition.position.set(0, 1.85, -17.0);
+    partition.position.set(0, 1.825, -17.0);
+    partition.castShadow = true;
+    partition.receiveShadow = true;
     scene.add(partition);
 
-    // Minimalist Gallery Benches
+    // Minimalist Gallery Benches (warm oak / charred wood)
     const createBench = (x: number, z: number) => {
       const group = new THREE.Group();
       const seat = new THREE.Mesh(
-        new THREE.BoxGeometry(2.4, 0.1, 0.72),
-        woodBeamMat
+        new THREE.BoxGeometry(2.3, 0.1, 0.68),
+        charredWoodMat
       );
       seat.position.y = 0.44;
+      seat.castShadow = true;
+      seat.receiveShadow = true;
       group.add(seat);
       const legL = new THREE.Mesh(
-        new THREE.BoxGeometry(0.1, 0.42, 0.64),
-        frameMat
+        new THREE.BoxGeometry(0.1, 0.42, 0.6),
+        bronzeMat
       );
-      legL.position.set(-0.95, 0.21, 0);
+      legL.position.set(-0.92, 0.21, 0);
       group.add(legL);
       const legR = legL.clone();
-      legR.position.x = 0.95;
+      legR.position.x = 0.92;
       group.add(legR);
       group.position.set(x, 0, z);
       scene.add(group);
     };
-    createBench(-3.8, -17.0);
-    createBench(3.8, -17.0);
+    createBench(-3.7, -17.0);
+    createBench(3.7, -17.0);
     createBench(0, -29.2);
 
-    // Ambient + Warm Architectural Lighting
-    scene.add(new THREE.AmbientLight("#f4efe6", 0.55));
-    const hemi = new THREE.HemisphereLight("#f7ecd8", "#181715", 0.45);
+    // Warm Sunlit + Museum Track Lighting
+    scene.add(new THREE.AmbientLight("#f6ead8", 0.55));
+    const hemi = new THREE.HemisphereLight("#ffeed4", "#4a3f34", 0.62);
     scene.add(hemi);
 
-    // Warm gallery overhead point lights along both wings
+    // Golden sunset light streaming through the open entrance doors
+    const sunLight = new THREE.DirectionalLight("#ffd9a8", 1.15);
+    sunLight.position.set(1.5, 4.2, 6.0);
+    sunLight.target.position.set(0, 0.5, -12);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+    scene.add(sunLight.target);
+
+    // Warm gallery overhead point lights
     const lightPositions: Array<[number, number, number]> = [
-      [0, 3.9, -4],
-      [-3.9, 3.9, -11],
-      [-3.9, 3.9, -20],
-      [-3.9, 3.9, -28],
-      [3.9, 3.9, -11],
-      [3.9, 3.9, -20],
-      [3.9, 3.9, -28],
-      [0, 3.9, -31],
+      [0, 3.9, -4.5],
+      [-3.8, 3.9, -10.5],
+      [-3.8, 3.9, -19.5],
+      [-3.8, 3.9, -28.0],
+      [3.8, 3.9, -10.5],
+      [3.8, 3.9, -19.5],
+      [3.8, 3.9, -28.0],
+      [0, 3.9, -31.0],
     ];
     lightPositions.forEach(([lx, ly, lz]) => {
-      const pt = new THREE.PointLight("#ffe9c8", 11, 14, 1.6);
+      const pt = new THREE.PointLight("#ffdfb3", 8.5, 16, 1.5);
       pt.position.set(lx, ly, lz);
       scene.add(pt);
     });
 
-    // Load & Hang all 16 Framed Paintings
-    const textureLoader = new THREE.TextureLoader();
+    // Hang all 16 Framed Paintings with realistic wall-wash spotlights
+    const washTex = createLightWashTexture();
+    const washMat = new THREE.MeshBasicMaterial({
+      map: washTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      opacity: 0.72,
+    });
+
     const interactiveMeshes: THREE.Object3D[] = [];
 
     PLACEMENTS.forEach((p) => {
@@ -383,7 +532,8 @@ export function VirtualMuseum3D({
       group.rotation.y = p.rotY;
 
       const aspect = p.artwork.width / p.artwork.height;
-      const maxDim = p.artwork.index === "15" || p.artwork.index === "16" ? 2.25 : 1.85;
+      const maxDim =
+        p.artwork.index === "15" || p.artwork.index === "16" ? 2.2 : 1.82;
       let artW = maxDim;
       let artH = maxDim;
       if (aspect >= 1) {
@@ -392,84 +542,108 @@ export function VirtualMuseum3D({
         artW = maxDim * aspect;
       }
 
-      const matPad = 0.11;
-      const framePad = 0.06;
+      const matPad = 0.1;
+      const framePad = 0.055;
 
-      // Outer obsidian frame
+      // Soft warm gallery spotlight wash projected on the plaster wall behind/above the painting
+      const washPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(artW + 1.4, artH + 1.9),
+        washMat
+      );
+      washPlane.position.set(0, 0.35, -0.015);
+      group.add(washPlane);
+
+      // Subtle contact shadow behind frame
+      const shadowPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(
+          artW + (matPad + framePad) * 2 + 0.08,
+          artH + (matPad + framePad) * 2 + 0.08
+        ),
+        new THREE.MeshBasicMaterial({
+          color: "#1a140f",
+          transparent: true,
+          opacity: 0.26,
+        })
+      );
+      shadowPlane.position.set(0.02, -0.03, -0.008);
+      group.add(shadowPlane);
+
+      // Outer dark bronze/walnut frame
       const frameMesh = new THREE.Mesh(
         new THREE.BoxGeometry(
           artW + (matPad + framePad) * 2,
           artH + (matPad + framePad) * 2,
-          0.07
+          0.065
         ),
         frameMat
       );
+      frameMesh.castShadow = true;
       group.add(frameMesh);
 
-      // Subtle gold inner bevel trim
+      // Brass inner fillet
       const goldTrim = new THREE.Mesh(
         new THREE.BoxGeometry(
-          artW + matPad * 2 + 0.015,
-          artH + matPad * 2 + 0.015,
-          0.074
+          artW + matPad * 2 + 0.016,
+          artH + matPad * 2 + 0.016,
+          0.07
         ),
-        goldMat
+        brassMat
       );
       group.add(goldTrim);
 
-      // Museum mat board
+      // Archival linen mat board
       const matMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(artW + matPad * 2, artH + matPad * 2, 0.078),
+        new THREE.BoxGeometry(artW + matPad * 2, artH + matPad * 2, 0.074),
         matBoardMat
       );
       group.add(matMesh);
 
-      // Artwork canvas plane
+      // High-res artwork texture
       const tex = textureLoader.load(p.artwork.image);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
       const artMat = new THREE.MeshStandardMaterial({
         map: tex,
-        roughness: 0.65,
-        metalness: 0.04,
+        roughness: 0.52,
+        metalness: 0.03,
       });
       const artMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(artW, artH),
         artMat
       );
-      artMesh.position.z = 0.042;
+      artMesh.position.z = 0.04;
       artMesh.userData = { artworkId: p.artwork.id };
       group.add(artMesh);
       interactiveMeshes.push(artMesh);
 
-      // Small museum placard below painting
-      const placard = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.14, 0.015),
-        frameMat
-      );
-      placard.position.set(0, -(artH / 2 + matPad + framePad + 0.18), 0.01);
-      group.add(placard);
-
-      // Subtle overhead picture light bar
+      // Brass picture light fixture above frame
       const lampBar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.55, 0.035, 0.12),
-        goldMat
+        new THREE.BoxGeometry(0.52, 0.032, 0.11),
+        brassMat
       );
-      lampBar.position.set(0, artH / 2 + matPad + framePad + 0.22, 0.12);
+      lampBar.position.set(0, artH / 2 + matPad + framePad + 0.2, 0.12);
       group.add(lampBar);
+
+      // Small museum wall placard
+      const placard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.12, 0.012),
+        matBoardMat
+      );
+      placard.position.set(0, -(artH / 2 + matPad + framePad + 0.17), 0.008);
+      group.add(placard);
 
       scene.add(group);
     });
 
-    // Golden floor cursor ring for click-to-walk teleport
+    // Subtle golden floor cursor ring for click-to-walk
     const floorCursor = new THREE.Mesh(
-      new THREE.RingGeometry(0.22, 0.28, 32),
+      new THREE.RingGeometry(0.2, 0.26, 32),
       new THREE.MeshBasicMaterial({
         color: "#C8A96A",
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.75,
+        opacity: 0.8,
       })
     );
     floorCursor.rotation.x = -Math.PI / 2;
@@ -493,7 +667,6 @@ export function VirtualMuseum3D({
     const clampPosition = (pos: THREE.Vector3) => {
       pos.x = Math.max(-HALL_HALF_W + 0.9, Math.min(HALL_HALF_W - 0.9, pos.x));
       pos.z = Math.max(-HALL_DEPTH + 1.1, Math.min(-1.2, pos.z));
-      // Keep out of central partition wall (x in [-0.9, 0.9], z in [-25.8, -8.2])
       if (pos.z < -8.2 && pos.z > -25.8 && Math.abs(pos.x) < 0.95) {
         pos.x = pos.x < 0 ? -0.95 : 0.95;
       }
@@ -520,14 +693,12 @@ export function VirtualMuseum3D({
         prevX = e.clientX;
         prevY = e.clientY;
 
-        // Cancel auto-glide when user manually looks around
         glideTargetRef.current = null;
         yaw -= dx * 0.0032;
         pitch = Math.max(-0.42, Math.min(0.45, pitch - dy * 0.0026));
         return;
       }
 
-      // Hover raycast for paintings & floor cursor
       raycaster.setFromCamera(pointer, camera);
       const artHits = raycaster.intersectObjects(interactiveMeshes, false);
       if (artHits.length > 0 && artHits[0].distance < 16) {
@@ -563,7 +734,6 @@ export function VirtualMuseum3D({
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
 
-      // 1. Clicked on a painting?
       const artHits = raycaster.intersectObjects(interactiveMeshes, false);
       if (artHits.length > 0) {
         const artId = artHits[0].object.userData.artworkId as string;
@@ -573,10 +743,8 @@ export function VirtualMuseum3D({
             new THREE.Vector3(...placement.viewPos)
           );
           if (distToView < 1.35) {
-            // Already standing right in front of it -> open full Lightbox
             onInspectRef.current(placement.artwork);
           } else {
-            // Glide smoothly right in front of the painting
             glideTargetRef.current = {
               pos: new THREE.Vector3(...placement.viewPos),
               yaw: placement.viewYaw,
@@ -589,7 +757,6 @@ export function VirtualMuseum3D({
         }
       }
 
-      // 2. Clicked on the floor? Walk smoothly to that spot
       const floorHits = raycaster.intersectObject(floor, false);
       if (floorHits.length > 0 && floorHits[0].distance < 20) {
         const pt = floorHits[0].point.clone();
@@ -643,7 +810,6 @@ export function VirtualMuseum3D({
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("resize", onResize);
 
-    // Animation Loop
     let rafId = 0;
     const clock = new THREE.Clock();
     let lastRoom = "";
@@ -653,11 +819,9 @@ export function VirtualMuseum3D({
       const dt = Math.min(clock.getDelta(), 0.05);
 
       if (activeRef.current) {
-        // 1. Auto-glide to target if active
         const target = glideTargetRef.current;
         if (target) {
           camera.position.lerp(target.pos, Math.min(1, dt * 3.8));
-          // Shortest angular interpolation for yaw
           let diff = ((target.yaw - yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
           if (diff < -Math.PI) diff += Math.PI * 2;
           yaw += diff * Math.min(1, dt * 4.5);
@@ -670,7 +834,6 @@ export function VirtualMuseum3D({
             glideTargetRef.current = null;
           }
         } else {
-          // 2. First-person WASD / Arrow walking
           const speed = 4.4;
           const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
           const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -686,13 +849,13 @@ export function VirtualMuseum3D({
             camera.position.add(move);
             clampPosition(camera.position);
             walkTime += dt * 7.5;
-            camera.position.y = EYE_HEIGHT + Math.sin(walkTime) * 0.022;
+            camera.position.y = EYE_HEIGHT + Math.sin(walkTime) * 0.02;
           } else {
-            camera.position.y += (EYE_HEIGHT - camera.position.y) * Math.min(1, dt * 6);
+            camera.position.y +=
+              (EYE_HEIGHT - camera.position.y) * Math.min(1, dt * 6);
           }
         }
 
-        // Report current room
         const room =
           camera.position.z > -7.5
             ? "El vestíbulo"
@@ -723,6 +886,8 @@ export function VirtualMuseum3D({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("resize", onResize);
+      envTex.dispose();
+      pmrem.dispose();
       renderer.dispose();
       if (dom.parentNode === container) {
         container.removeChild(dom);
@@ -731,13 +896,13 @@ export function VirtualMuseum3D({
   }, []);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#0E0E0D]">
+    <div className="relative h-full w-full overflow-hidden bg-[#1e1914]">
       <div ref={mountRef} className="h-full w-full" />
 
-      {/* Subtle hover reticle / painting title tooltip */}
       {active && hoveredTitle && (
         <div className="pointer-events-none fixed left-1/2 top-24 z-30 -translate-x-1/2 rounded-full border border-[#C8A96A]/50 bg-[#0E0E0D]/85 px-4 py-1.5 text-[11px] uppercase tracking-[0.18em] text-[#F4F1EA]">
-          {hoveredTitle} · <span className="text-[#C8A96A]">Clic para acercarse</span>
+          {hoveredTitle} ·{" "}
+          <span className="text-[#C8A96A]">Clic para acercarse</span>
         </div>
       )}
     </div>
