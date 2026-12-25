@@ -321,12 +321,6 @@ export function VirtualMuseum3D({
       metalness: 0.08,
     });
 
-    const bronzeMat = new THREE.MeshStandardMaterial({
-      color: "#2a231c",
-      roughness: 0.3,
-      metalness: 0.82,
-    });
-
     const brassMat = new THREE.MeshStandardMaterial({
       color: "#d4b472",
       roughness: 0.25,
@@ -343,8 +337,6 @@ export function VirtualMuseum3D({
       color: "#f2ede4",
       roughness: 0.92,
     });
-
-    const bulbMat = new THREE.MeshBasicMaterial({ color: "#fff6e3" });
 
     // REAL-TIME PLANAR REFLECTIVE FLOOR (Reflector + semi-transparent honed stone glaze)
     const reflector = new Reflector(
@@ -393,42 +385,15 @@ export function VirtualMuseum3D({
     ceiling.position.set(0, HALL_H, -HALL_DEPTH / 2);
     scene.add(ceiling);
 
-    // Architectural concrete ceiling beams framing the hall rhythm
+    // Architectural concrete ceiling beams framing the hall rhythm (clean flush minimalism)
     for (let bz = -7.8; bz >= -28; bz -= 10.0) {
       const soffit = new THREE.Mesh(
-        new THREE.BoxGeometry(HALL_HALF_W * 2, 0.45, 0.42),
+        new THREE.BoxGeometry(HALL_HALF_W * 2, 0.32, 0.36),
         wallMat
       );
-      soffit.position.set(0, HALL_H - 0.225, bz);
+      soffit.position.set(0, HALL_H - 0.16, bz);
       scene.add(soffit);
     }
-
-    // Recessed track lighting rails + glowing halogen spots
-    [-5.4, -1.9, 1.9, 5.4].forEach((tx) => {
-      const rail = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 0.055, HALL_DEPTH - 2),
-        bronzeMat
-      );
-      rail.position.set(tx, HALL_H - 0.03, -HALL_DEPTH / 2);
-      scene.add(rail);
-
-      for (let tz = -3.5; tz >= -31.5; tz -= 3.5) {
-        const canister = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.05, 0.06, 0.15, 12),
-          bronzeMat
-        );
-        canister.position.set(tx, HALL_H - 0.11, tz);
-        scene.add(canister);
-
-        const bulb = new THREE.Mesh(
-          new THREE.CircleGeometry(0.042, 12),
-          bulbMat
-        );
-        bulb.rotation.x = Math.PI / 2;
-        bulb.position.set(tx, HALL_H - 0.19, tz);
-        scene.add(bulb);
-      }
-    });
 
     // Perimeter Walls
     const leftWall = new THREE.Mesh(
@@ -495,33 +460,6 @@ export function VirtualMuseum3D({
     partition.castShadow = true;
     partition.receiveShadow = true;
     scene.add(partition);
-
-    // Minimalist Gallery Benches
-    const createBench = (x: number, z: number) => {
-      const group = new THREE.Group();
-      const seat = new THREE.Mesh(
-        new THREE.BoxGeometry(2.3, 0.1, 0.68),
-        charredWoodMat
-      );
-      seat.position.y = 0.44;
-      seat.castShadow = true;
-      seat.receiveShadow = true;
-      group.add(seat);
-      const legL = new THREE.Mesh(
-        new THREE.BoxGeometry(0.1, 0.42, 0.6),
-        bronzeMat
-      );
-      legL.position.set(-0.92, 0.21, 0);
-      group.add(legL);
-      const legR = legL.clone();
-      legR.position.x = 0.92;
-      group.add(legR);
-      group.position.set(x, 0, z);
-      scene.add(group);
-    };
-    createBench(-3.7, -17.0);
-    createBench(3.7, -17.0);
-    createBench(0, -29.2);
 
     // Warm Architectural Lighting
     scene.add(new THREE.AmbientLight("#f6ead8", 0.52));
@@ -669,13 +607,6 @@ export function VirtualMuseum3D({
       artMesh.userData = { artworkId: p.artwork.id };
       group.add(artMesh);
       interactiveMeshes.push(artMesh);
-
-      const lampBar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.52, 0.032, 0.11),
-        brassMat
-      );
-      lampBar.position.set(0, artH / 2 + matPad + framePad + 0.2, 0.12);
-      group.add(lampBar);
 
       const placard = new THREE.Mesh(
         new THREE.BoxGeometry(0.28, 0.12, 0.012),
