@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Image from "next/image";
-import { ARTWORKS, TOUR_MEDIA, type Artwork } from "@/data/artworks";
+import { ARTWORKS, type Artwork } from "@/data/artworks";
 import { Header } from "@/components/Header";
 import { SakuraCanvas } from "@/components/SakuraCanvas";
 import { VirtualMuseum3D } from "@/components/VirtualMuseum3D";
@@ -10,13 +9,13 @@ import { ArtworkModal } from "@/components/ArtworkModal";
 import { IndexDrawer } from "@/components/IndexDrawer";
 import { ContactRoom } from "@/components/ContactRoom";
 
-type ViewMode = "exterior" | "entering" | "interior";
-
 export function VirtualGallery() {
-  const [viewMode, setViewMode] = useState<ViewMode>("exterior");
+  const [isExterior, setIsExterior] = useState(true);
   const [roomLabel, setRoomLabel] = useState("El patio exterior");
   const [focusedArtwork, setFocusedArtwork] = useState<Artwork | null>(null);
   const [focusArtworkId, setFocusArtworkId] = useState<string | null>(null);
+  const [enterTrigger, setEnterTrigger] = useState(0);
+  const [patioTrigger, setPatioTrigger] = useState(0);
 
   const [selectedArtwork, setSelectedArtwork] = useState<Artwork | null>(null);
   const [indexOpen, setIndexOpen] = useState(false);
@@ -26,15 +25,8 @@ export function VirtualGallery() {
   const overlayOpen = selectedArtwork !== null || indexOpen || contactOpen;
 
   const handleEnterGallery = useCallback(() => {
-    if (viewMode !== "exterior") return;
-    setViewMode("entering");
-    setRoomLabel("El vestíbulo");
-    sakuraProgressRef.current = 0.5;
-    window.setTimeout(() => {
-      setViewMode("interior");
-      sakuraProgressRef.current = 1;
-    }, 900);
-  }, [viewMode]);
+    setEnterTrigger((n) => n + 1);
+  }, []);
 
   const handleExitToPatio = useCallback(() => {
     setContactOpen(false);
@@ -42,35 +34,8 @@ export function VirtualGallery() {
     setIndexOpen(false);
     setFocusedArtwork(null);
     setFocusArtworkId(null);
-    setViewMode("exterior");
-    setRoomLabel("El patio exterior");
-    sakuraProgressRef.current = 0;
+    setPatioTrigger((n) => n + 1);
   }, []);
-
-  useEffect(() => {
-    if (viewMode !== "exterior" || overlayOpen) return;
-    const onWheel = (e: WheelEvent) => {
-      if (e.deltaY > 18) handleEnterGallery();
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.key === "ArrowDown" ||
-        e.key === "ArrowUp" ||
-        e.key === "Enter" ||
-        e.key === " " ||
-        e.code === "KeyW"
-      ) {
-        e.preventDefault();
-        handleEnterGallery();
-      }
-    };
-    window.addEventListener("wheel", onWheel, { passive: true });
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("wheel", onWheel);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [viewMode, overlayOpen, handleEnterGallery]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -102,19 +67,12 @@ export function VirtualGallery() {
     [focusedArtwork]
   );
 
-  const handleSelectFromIndex = useCallback(
-    (work: Artwork) => {
-      setIndexOpen(false);
-      setContactOpen(false);
-      if (viewMode === "exterior") {
-        setViewMode("interior");
-        sakuraProgressRef.current = 1;
-      }
-      setFocusedArtwork(work);
-      setFocusArtworkId(work.id);
-    },
-    [viewMode]
-  );
+  const handleSelectFromIndex = useCallback((work: Artwork) => {
+    setIndexOpen(false);
+    setContactOpen(false);
+    setFocusedArtwork(work);
+    setFocusArtworkId(work.id);
+  }, []);
 
   const handleModalNavigate = useCallback((direction: "prev" | "next") => {
     setSelectedArtwork((current) => {
@@ -132,100 +90,70 @@ export function VirtualGallery() {
     });
   }, []);
 
-  const isInside = viewMode === "interior";
-
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#0E0E0D] text-[#F4F1EA]">
       <div aria-hidden="true" className="film-grain" />
 
-      {/* Live 3D Free-Roam Museum with Real-Time Reflections & Bloom */}
-      <div
-        className={`fixed inset-0 z-10 transition-opacity duration-900 ${
-          isInside ? "opacity-100" : "pointer-events-none opacity-0"
-        }`}
-      >
+      {/* Unified 3D World: Exterior Patio -> Open Glass Doors -> Vestibule (Painting 01) -> Right L-Turn Corridor */}
+      <div className="fixed inset-0 z-10">
         <VirtualMuseum3D
-          active={isInside && !overlayOpen}
+          active={!overlayOpen}
           focusArtworkId={focusArtworkId}
+          enterTrigger={enterTrigger}
+          patioTrigger={patioTrigger}
           onInspectArtwork={(work) => setSelectedArtwork(work)}
           onFocusedChange={(work) => setFocusedArtwork(work)}
-          onRoomChange={(room) => {
-            if (viewMode === "interior") setRoomLabel(room);
+          onRoomChange={(room, exterior) => {
+            setRoomLabel(room);
+            setIsExterior(exterior);
+            sakuraProgressRef.current = exterior ? 0 : 1;
           }}
         />
       </div>
 
-      {/* Exterior Patio Stage */}
-      {viewMode !== "interior" && (
-        <section
-          aria-label="El patio exterior"
-          className={`fixed inset-0 z-20 overflow-hidden bg-[#0E0E0D] transition-opacity duration-900 ${
-            viewMode === "entering" ? "opacity-0" : "opacity-100"
-          }`}
-        >
-          <div
-            className={`absolute inset-0 transition-transform duration-900 ease-in ${
-              viewMode === "entering" ? "scale-[2.35]" : "scale-100"
-            }`}
-            style={{ transformOrigin: "50% 49%" }}
-          >
-            <Image
-              src={TOUR_MEDIA.entranceImage}
-              alt="Entrada arquitectónica de Casa del Trazo"
-              fill
-              priority
-              className="object-cover"
-              sizes="100vw"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-r from-[#0E0E0D]/80 via-[#0E0E0D]/30 to-[#0E0E0D]/10"
-            />
+      {/* Live Sakura Petals Overlay (fades out automatically as you cross into the vestibule) */}
+      <SakuraCanvas progressRef={sakuraProgressRef} />
+
+      {/* Editorial Hero Overlay (fades cleanly as you scroll/walk through the glass doors) */}
+      <div
+        className={`pointer-events-none fixed inset-0 z-20 mx-auto flex max-w-[1600px] items-center px-6 transition-all duration-700 md:px-12 ${
+          isExterior && !overlayOpen
+            ? "translate-y-0 opacity-100"
+            : "-translate-y-6 opacity-0"
+        }`}
+      >
+        <div className="max-w-xl">
+          <p className="text-[11px] uppercase tracking-[0.22em] text-[#F4F1EA]/85">
+            — EXPOSICIÓN 01 / DIBUJO Y PINTURA
+          </p>
+
+          <h1 className="mt-5 font-serif text-6xl font-normal leading-[0.94] tracking-[-0.02em] text-[#F4F1EA] sm:text-7xl md:text-[5.75rem]">
+            Grafito
+            <span className="block italic text-[#C8A96A]">y oro.</span>
+          </h1>
+
+          <p className="mt-6 max-w-md text-sm font-light leading-relaxed text-[#F4F1EA]/85 md:text-base">
+            Haz scroll o usa WASD para caminar desde el patio, cruzar las
+            puertas de cristal y recorrer las 16 obras.
+          </p>
+
+          <div className="pointer-events-auto mt-9">
+            <button
+              type="button"
+              onClick={handleEnterGallery}
+              className="group inline-flex items-center gap-3 rounded-full bg-[#F4F1EA] px-7 py-3.5 text-xs font-medium uppercase tracking-[0.18em] text-[#0E0E0D] transition-colors duration-300 hover:bg-[#C8A96A]"
+            >
+              <span>Cruzar el umbral</span>
+              <span
+                aria-hidden="true"
+                className="transition-transform duration-300 group-hover:translate-x-1"
+              >
+                →
+              </span>
+            </button>
           </div>
-
-          <SakuraCanvas progressRef={sakuraProgressRef} />
-
-          <div
-            className={`relative z-30 mx-auto flex h-full max-w-[1600px] items-center px-6 transition-all duration-700 md:px-12 ${
-              viewMode === "entering"
-                ? "-translate-y-6 opacity-0"
-                : "translate-y-0 opacity-100"
-            }`}
-          >
-            <div className="max-w-xl">
-              <p className="text-[11px] uppercase tracking-[0.22em] text-[#F4F1EA]/80">
-                — EXPOSICIÓN 01 / RECORRIDO VIRTUAL 3D
-              </p>
-
-              <h1 className="mt-5 font-serif text-6xl font-normal leading-[0.94] tracking-[-0.02em] text-[#F4F1EA] sm:text-7xl md:text-[5.75rem]">
-                Grafito
-                <span className="block italic text-[#C8A96A]">y oro.</span>
-              </h1>
-
-              <p className="mt-6 max-w-md text-sm font-light leading-relaxed text-[#F4F1EA]/80 md:text-base">
-                Del carboncillo al acrílico. Entra a la galería y camina
-                libremente por todo el recinto en 360°.
-              </p>
-
-              <div className="mt-9">
-                <button
-                  type="button"
-                  onClick={handleEnterGallery}
-                  className="group inline-flex items-center gap-3 rounded-full bg-[#F4F1EA] px-7 py-3.5 text-xs font-medium uppercase tracking-[0.18em] text-[#0E0E0D] transition-colors duration-300 hover:bg-[#C8A96A]"
-                >
-                  <span>Cruzar el umbral</span>
-                  <span
-                    aria-hidden="true"
-                    className="transition-transform duration-300 group-hover:translate-x-1"
-                  >
-                    →
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
+        </div>
+      </div>
 
       <Header
         activeLabel={roomLabel}
@@ -233,28 +161,31 @@ export function VirtualGallery() {
         onGoHome={handleExitToPatio}
       />
 
-      {isInside && !overlayOpen && (
+      {/* Bottom Interactive Tour HUD */}
+      {!overlayOpen && (
         <div className="pointer-events-none fixed bottom-0 left-0 right-0 z-30">
           <div
             aria-hidden="true"
-            className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0E0E0D]/90 via-[#0E0E0D]/45 to-transparent"
+            className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0E0E0D]/90 via-[#0E0E0D]/40 to-transparent"
           />
 
           <div className="relative mx-auto flex max-w-[1600px] flex-wrap items-end justify-between gap-4 px-6 py-5 md:px-12 md:py-7">
             <div className="pointer-events-auto flex flex-col gap-2">
-              <p className="text-[10px] uppercase tracking-[0.18em] text-[#F4F1EA]/70">
-                Arrastra para mirar 360° ·{" "}
-                <span className="text-[#C8A96A]">WASD</span> o clic en el piso
-                para caminar
+              <p className="text-[10px] uppercase tracking-[0.18em] text-[#F4F1EA]/75">
+                <span className="text-[#C8A96A]">Scroll</span> para caminar ·{" "}
+                <span className="text-[#C8A96A]">WASD</span> + arrastra para
+                explorar 360°
               </p>
               <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleExitToPatio}
-                  className="rounded-full border border-[#F4F1EA]/20 bg-[#0E0E0D]/70 px-3.5 py-1.5 text-[10px] uppercase tracking-[0.18em] text-[#F4F1EA]/85 transition-colors hover:border-[#C8A96A] hover:text-[#C8A96A]"
-                >
-                  ← Patio exterior
-                </button>
+                {!isExterior && (
+                  <button
+                    type="button"
+                    onClick={handleExitToPatio}
+                    className="rounded-full border border-[#F4F1EA]/20 bg-[#0E0E0D]/70 px-3.5 py-1.5 text-[10px] uppercase tracking-[0.18em] text-[#F4F1EA]/85 transition-colors hover:border-[#C8A96A] hover:text-[#C8A96A]"
+                  >
+                    ← Patio exterior
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setContactOpen(true)}

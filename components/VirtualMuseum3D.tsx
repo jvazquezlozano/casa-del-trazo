@@ -9,6 +9,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { ARTWORKS, TOUR_MEDIA, type Artwork } from "@/data/artworks";
 
 interface PaintingPlacement {
@@ -20,42 +21,47 @@ interface PaintingPlacement {
 }
 
 const EYE_HEIGHT = 1.66;
-const HALL_HALF_W = 7.2;
-const HALL_DEPTH = 34;
 const HALL_H = 4.6;
 
+/**
+ * Exact architectural floor plan matching 6ab12de0.jpeg:
+ * - Exterior Patio: z = +9 -> 0 (walk straight through open glass pivot doors)
+ * - Vestibule: z = 0 -> -8.5, x = -5.5 -> +5.5
+ *   -> Artwork 01 sits directly ahead on the focal vestibule wall (z = -8.42, x = -0.8)
+ * - L-Turn to the Right (+X) into the Inner Gallery Wing: x = +5.5 -> +16.5, z = -1.5 -> -32
+ */
 function buildPlacements(): PaintingPlacement[] {
   const specs: Array<{
     pos: [number, number, number];
     rotY: number;
     normal: [number, number, number];
   }> = [
-    // 01-05: West (Left) Wall
-    { pos: [-7.12, 1.85, -5.2], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [-7.12, 1.85, -10.7], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [-7.12, 1.85, -16.2], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [-7.12, 1.85, -21.7], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [-7.12, 1.85, -27.2], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    // 06-08: Central Architectural Partition (West face)
-    { pos: [-0.38, 1.85, -11.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [-0.38, 1.85, -17.0], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [-0.38, 1.85, -22.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    // 09-11: Central Architectural Partition (East face)
-    { pos: [0.38, 1.85, -22.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [0.38, 1.85, -17.0], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [0.38, 1.85, -11.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    // 12-14: East (Right) Wall
-    { pos: [7.12, 1.85, -26.2], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [7.12, 1.85, -17.0], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [7.12, 1.85, -7.8], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    // 15-16: Far North Focal Wall
-    { pos: [-3.1, 1.9, -33.92], rotY: 0, normal: [0, 0, 1] },
-    { pos: [3.1, 1.9, -33.92], rotY: 0, normal: [0, 0, 1] },
+    // 01: Focal Vestibule Wall straight ahead when crossing the glass doors!
+    { pos: [-0.8, 1.9, -8.42], rotY: 0, normal: [0, 0, 1] },
+    // 02: Vestibule Left Wall
+    { pos: [-5.42, 1.85, -4.4], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    // 03-08: Inner Gallery Wing — West Wall (x = +5.58, facing +X)
+    { pos: [5.58, 1.85, -11.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    { pos: [5.58, 1.85, -15.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    { pos: [5.58, 1.85, -19.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    { pos: [5.58, 1.85, -23.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    { pos: [5.58, 1.85, -27.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    { pos: [5.58, 1.85, -31.0], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    // 09-14: Inner Gallery Wing — East Wall (x = +16.42, facing -X)
+    { pos: [16.42, 1.85, -5.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    { pos: [16.42, 1.85, -10.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    { pos: [16.42, 1.85, -15.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    { pos: [16.42, 1.85, -20.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    { pos: [16.42, 1.85, -25.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    { pos: [16.42, 1.85, -30.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    // 15-16: Far North Focal Wall of Inner Wing (z = -33.92)
+    { pos: [8.8, 1.92, -33.92], rotY: 0, normal: [0, 0, 1] },
+    { pos: [13.2, 1.92, -33.92], rotY: 0, normal: [0, 0, 1] },
   ];
 
   return ARTWORKS.map((artwork, i) => {
     const s = specs[i];
-    const dist = 2.65;
+    const dist = 2.75;
     const vx = s.pos[0] + s.normal[0] * dist;
     const vz = s.pos[2] + s.normal[2] * dist;
     const lookDx = -s.normal[0];
@@ -75,9 +81,23 @@ function buildPlacements(): PaintingPlacement[] {
 export const PLACEMENTS = buildPlacements();
 
 /**
- * High-res troweled Venetian plaster texture with baked vertical Ambient Occlusion
- * at floor and ceiling seams so walls look lightmap-baked like ArchViz renders.
+ * Continuous architectural walkthrough spline (scroll t = 0.0 -> 1.0):
+ * 0.00: Exterior patio looking straight at the glass pivot doors & Painting 01
+ * 0.22: Crossing the threshold through the glass doors
+ * 0.38: Standing in the vestibule facing Painting 01
+ * 0.55: Turning right (+X) into the inner gallery wing
+ * 1.00: Walking down the inner gallery corridor toward the far focal wall (15 & 16)
  */
+const WALK_PATH = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, EYE_HEIGHT, 7.6), // Exterior Patio
+  new THREE.Vector3(0, EYE_HEIGHT, 2.2), // Approaching doors
+  new THREE.Vector3(0, EYE_HEIGHT, -3.2), // Inside Vestibule facing Painting 01
+  new THREE.Vector3(4.5, EYE_HEIGHT, -5.2), // Turning right into L-corridor
+  new THREE.Vector3(11.0, EYE_HEIGHT, -6.5), // Entering Inner Wing
+  new THREE.Vector3(11.0, EYE_HEIGHT, -18.0), // Mid Inner Wing
+  new THREE.Vector3(11.0, EYE_HEIGHT, -29.8), // Far Focal Wall (Carmen & Angel de Oro)
+]);
+
 function createBakedWallTexture(): {
   map: THREE.CanvasTexture;
   bump: THREE.CanvasTexture;
@@ -99,12 +119,11 @@ function createBakedWallTexture(): {
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, w, h);
 
-  // Troweled mineral clouds
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 160; i++) {
     const x = Math.random() * w;
     const y = Math.random() * h;
     const r = 24 + Math.random() * 88;
-    const delta = (Math.random() - 0.5) * 26;
+    const delta = (Math.random() - 0.5) * 24;
     const g = ctx.createRadialGradient(x, y, 2, x, y, r);
     const rr = Math.min(255, Math.max(0, Math.round(200 + delta)));
     const gg = Math.min(255, Math.max(0, Math.round(186 + delta * 0.94)));
@@ -114,20 +133,20 @@ function createBakedWallTexture(): {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
 
-    const bv = Math.min(255, Math.max(0, Math.round(128 + delta * 1.5)));
+    const bv = Math.min(255, Math.max(0, Math.round(128 + delta * 1.4)));
     const bg = bCtx.createRadialGradient(x, y, 2, x, y, r);
-    bg.addColorStop(0, `rgba(${bv},${bv},${bv},0.26)`);
+    bg.addColorStop(0, `rgba(${bv},${bv},${bv},0.24)`);
     bg.addColorStop(1, `rgba(${bv},${bv},${bv},0)`);
     bCtx.fillStyle = bg;
     bCtx.fillRect(0, 0, w, h);
   }
 
-  // Baked Ambient Occlusion at ceiling (top) and floor (bottom)
+  // Baked Ambient Occlusion at ceiling & floor
   const aoGrad = ctx.createLinearGradient(0, 0, 0, h);
-  aoGrad.addColorStop(0, "rgba(38, 30, 22, 0.36)");
+  aoGrad.addColorStop(0, "rgba(38, 30, 22, 0.34)");
   aoGrad.addColorStop(0.14, "rgba(38, 30, 22, 0.0)");
   aoGrad.addColorStop(0.84, "rgba(38, 30, 22, 0.0)");
-  aoGrad.addColorStop(1, "rgba(32, 24, 18, 0.42)");
+  aoGrad.addColorStop(1, "rgba(32, 24, 18, 0.4)");
   ctx.fillStyle = aoGrad;
   ctx.fillRect(0, 0, w, h);
 
@@ -157,7 +176,7 @@ function createHonedStoneFloorTexture(): THREE.CanvasTexture {
     const x = Math.random() * size;
     const y = Math.random() * size;
     const r = 30 + Math.random() * 90;
-    const delta = (Math.random() - 0.5) * 20;
+    const delta = (Math.random() - 0.5) * 18;
     const g = ctx.createRadialGradient(x, y, 2, x, y, r);
     const rr = Math.round(141 + delta);
     const gg = Math.round(127 + delta * 0.95);
@@ -168,7 +187,6 @@ function createHonedStoneFloorTexture(): THREE.CanvasTexture {
     ctx.fillRect(0, 0, size, size);
   }
 
-  // Subtle architectural stone tile joints
   ctx.strokeStyle = "rgba(42, 34, 26, 0.22)";
   ctx.lineWidth = 1.5;
   ctx.strokeRect(0.75, 0.75, size - 1.5, size - 1.5);
@@ -176,7 +194,7 @@ function createHonedStoneFloorTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(9, 20);
+  tex.repeat.set(14, 22);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -187,8 +205,8 @@ function createLightWashTexture(): THREE.CanvasTexture {
   c.height = 512;
   const ctx = c.getContext("2d")!;
   const grad = ctx.createRadialGradient(128, 65, 10, 128, 220, 245);
-  grad.addColorStop(0, "rgba(255, 238, 202, 0.56)");
-  grad.addColorStop(0.35, "rgba(255, 225, 176, 0.24)");
+  grad.addColorStop(0, "rgba(255, 238, 202, 0.54)");
+  grad.addColorStop(0.35, "rgba(255, 225, 176, 0.22)");
   grad.addColorStop(0.75, "rgba(255, 212, 158, 0.06)");
   grad.addColorStop(1, "rgba(255, 212, 158, 0)");
   ctx.fillStyle = grad;
@@ -200,15 +218,22 @@ function createLightWashTexture(): THREE.CanvasTexture {
 
 interface VirtualMuseum3DProps {
   active: boolean;
+  /** External request to glide camera to a specific artwork id */
   focusArtworkId: string | null;
+  /** External trigger to walk smoothly inside from the patio */
+  enterTrigger: number;
+  /** External trigger to return to exterior patio */
+  patioTrigger: number;
   onInspectArtwork: (artwork: Artwork) => void;
   onFocusedChange: (artwork: Artwork | null) => void;
-  onRoomChange: (roomLabel: string) => void;
+  onRoomChange: (roomLabel: string, isExterior: boolean) => void;
 }
 
 export function VirtualMuseum3D({
   active,
   focusArtworkId,
+  enterTrigger,
+  patioTrigger,
   onInspectArtwork,
   onFocusedChange,
   onRoomChange,
@@ -220,6 +245,10 @@ export function VirtualMuseum3D({
   const onRoomRef = useRef(onRoomChange);
 
   const [hoveredTitle, setHoveredTitle] = useState<string | null>(null);
+
+  const scrollTRef = useRef(0);
+  const targetScrollTRef = useRef<number | null>(0);
+  const freeRoamRef = useRef(false);
 
   const glideTargetRef = useRef<{
     pos: THREE.Vector3;
@@ -238,10 +267,28 @@ export function VirtualMuseum3D({
     onRoomRef.current = onRoomChange;
   }, [onInspectArtwork, onFocusedChange, onRoomChange]);
 
+  // "Cruzar el umbral →" walks smoothly from patio (t=0) into vestibule facing Painting 01 (t=0.36)
+  useEffect(() => {
+    if (enterTrigger === 0) return;
+    freeRoamRef.current = false;
+    glideTargetRef.current = null;
+    targetScrollTRef.current = 0.36;
+  }, [enterTrigger]);
+
+  // Return smoothly to exterior patio (t=0)
+  useEffect(() => {
+    if (patioTrigger === 0) return;
+    freeRoamRef.current = false;
+    glideTargetRef.current = null;
+    targetScrollTRef.current = 0;
+  }, [patioTrigger]);
+
   useEffect(() => {
     if (!focusArtworkId) return;
     const placement = PLACEMENTS.find((p) => p.artwork.id === focusArtworkId);
     if (!placement) return;
+    freeRoamRef.current = true;
+    targetScrollTRef.current = null;
     glideTargetRef.current = {
       pos: new THREE.Vector3(...placement.viewPos),
       yaw: placement.viewYaw,
@@ -256,16 +303,16 @@ export function VirtualMuseum3D({
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#231d17");
-    scene.fog = new THREE.FogExp2("#231d17", 0.01);
+    scene.background = new THREE.Color("#2a221c");
+    scene.fog = new THREE.FogExp2("#28201a", 0.0085);
 
     const camera = new THREE.PerspectiveCamera(
       55,
       container.clientWidth / container.clientHeight,
       0.1,
-      90
+      100
     );
-    camera.position.set(0, EYE_HEIGHT, -2.6);
+    camera.position.copy(WALK_PATH.getPoint(0));
     camera.rotation.order = "YXZ";
 
     const renderer = new THREE.WebGLRenderer({
@@ -275,30 +322,27 @@ export function VirtualMuseum3D({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
-    // Post-processing: subtle photographic Bloom for spotlights & brass reflections
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(container.clientWidth, container.clientHeight),
-      0.24, // subtle photographic halation
+      0.22,
       0.65,
       0.86
     );
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
 
-    // Photorealistic IBL Environment
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.45;
+    scene.environmentIntensity = 0.48;
 
-    // Materials
     const wallBaked = createBakedWallTexture();
     wallBaked.map.repeat.set(6, 1);
     wallBaked.bump.repeat.set(6, 1);
@@ -317,9 +361,21 @@ export function VirtualMuseum3D({
     });
 
     const charredWoodMat = new THREE.MeshStandardMaterial({
-      color: "#221c17",
-      roughness: 0.7,
+      color: "#1e1915",
+      roughness: 0.72,
       metalness: 0.08,
+    });
+
+    const basaltMat = new THREE.MeshStandardMaterial({
+      color: "#2b2a28",
+      roughness: 0.42,
+      metalness: 0.14,
+    });
+
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: "#151615",
+      roughness: 0.06,
+      metalness: 0.85,
     });
 
     const brassMat = new THREE.MeshStandardMaterial({
@@ -339,22 +395,27 @@ export function VirtualMuseum3D({
       roughness: 0.92,
     });
 
-    // REAL-TIME PLANAR REFLECTIVE FLOOR (Reflector + semi-transparent honed stone glaze)
-    const reflector = new Reflector(
-      new THREE.PlaneGeometry(HALL_HALF_W * 2, HALL_DEPTH),
-      {
-        clipBias: 0.003,
-        textureWidth: Math.min(1024, Math.floor(container.clientWidth)),
-        textureHeight: Math.min(1024, Math.floor(container.clientHeight)),
-        color: 0x8a7d6d,
-      }
-    );
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: "#e8dfd5",
+      transparent: true,
+      opacity: 0.18,
+      roughness: 0.05,
+      metalness: 0.1,
+    });
+
+    // Real-time reflective interior floor spanning Vestibule + Inner Wing
+    const reflector = new Reflector(new THREE.PlaneGeometry(24, 36), {
+      clipBias: 0.003,
+      textureWidth: Math.min(1024, Math.floor(container.clientWidth)),
+      textureHeight: Math.min(1024, Math.floor(container.clientHeight)),
+      color: 0x8a7d6d,
+    });
     reflector.rotation.x = -Math.PI / 2;
-    reflector.position.set(0, 0, -HALL_DEPTH / 2);
+    reflector.position.set(5.5, 0, -17.5);
     scene.add(reflector);
 
     const floorOverlay = new THREE.Mesh(
-      new THREE.PlaneGeometry(HALL_HALF_W * 2, HALL_DEPTH),
+      new THREE.PlaneGeometry(24, 36),
       new THREE.MeshStandardMaterial({
         map: createHonedStoneFloorTexture(),
         roughness: 0.26,
@@ -364,114 +425,148 @@ export function VirtualMuseum3D({
       })
     );
     floorOverlay.rotation.x = -Math.PI / 2;
-    floorOverlay.position.set(0, 0.004, -HALL_DEPTH / 2);
+    floorOverlay.position.set(5.5, 0.004, -17.5);
     floorOverlay.receiveShadow = true;
     scene.add(floorOverlay);
 
-    // Group all procedural architecture so it can be cleanly swapped when a baked .glb is loaded
+    // Group procedural architecture so a baked .glb replaces it cleanly
     const proceduralGroup = new THREE.Group();
     scene.add(proceduralGroup);
 
-    // Baseboards
-    const baseboardGeo = new THREE.BoxGeometry(0.06, 0.11, HALL_DEPTH);
-    const leftBase = new THREE.Mesh(baseboardGeo, charredWoodMat);
-    leftBase.position.set(-HALL_HALF_W + 0.03, 0.055, -HALL_DEPTH / 2);
-    proceduralGroup.add(leftBase);
-    const rightBase = leftBase.clone();
-    rightBase.position.x = HALL_HALF_W - 0.03;
-    proceduralGroup.add(rightBase);
-
-    // Ceiling & Architectural Arch Ribs
-    const ceiling = new THREE.Mesh(
-      new THREE.PlaneGeometry(HALL_HALF_W * 2, HALL_DEPTH),
-      ceilingMat
+    // --- EXTERIOR PATIO (z = 0 -> +12) matching 6ab12de0.jpeg ---
+    const patioWalkway = new THREE.Mesh(
+      new THREE.BoxGeometry(5.2, 0.08, 12),
+      basaltMat
     );
-    ceiling.rotation.x = Math.PI / 2;
-    ceiling.position.set(0, HALL_H, -HALL_DEPTH / 2);
-    proceduralGroup.add(ceiling);
+    patioWalkway.position.set(0, -0.02, 6);
+    proceduralGroup.add(patioWalkway);
 
-    // Architectural concrete ceiling beams framing the hall rhythm (clean flush minimalism)
-    for (let bz = -7.8; bz >= -28; bz -= 10.0) {
-      const soffit = new THREE.Mesh(
-        new THREE.BoxGeometry(HALL_HALF_W * 2, 0.32, 0.36),
-        wallMat
-      );
-      soffit.position.set(0, HALL_H - 0.16, bz);
-      proceduralGroup.add(soffit);
-    }
+    // Flanking basalt water mirrors
+    const waterL = new THREE.Mesh(new THREE.PlaneGeometry(8, 12), waterMat);
+    waterL.rotation.x = -Math.PI / 2;
+    waterL.position.set(-6.6, -0.05, 6);
+    proceduralGroup.add(waterL);
 
-    // Perimeter Walls
-    const leftWall = new THREE.Mesh(
-      new THREE.PlaneGeometry(HALL_DEPTH, HALL_H),
-      wallMat
-    );
-    leftWall.rotation.y = Math.PI / 2;
-    leftWall.position.set(-HALL_HALF_W, HALL_H / 2, -HALL_DEPTH / 2);
-    leftWall.receiveShadow = true;
-    proceduralGroup.add(leftWall);
+    const waterR = waterL.clone();
+    waterR.position.x = 6.6;
+    proceduralGroup.add(waterR);
 
-    const rightWall = new THREE.Mesh(
-      new THREE.PlaneGeometry(HALL_DEPTH, HALL_H),
-      wallMat
-    );
-    rightWall.rotation.y = -Math.PI / 2;
-    rightWall.position.set(HALL_HALF_W, HALL_H / 2, -HALL_DEPTH / 2);
-    rightWall.receiveShadow = true;
-    proceduralGroup.add(rightWall);
-
-    const farWall = new THREE.Mesh(
-      new THREE.PlaneGeometry(HALL_HALF_W * 2, HALL_H),
-      wallMat
-    );
-    farWall.position.set(0, HALL_H / 2, -HALL_DEPTH);
-    farWall.receiveShadow = true;
-    proceduralGroup.add(farWall);
-
-    // Entrance Wall (Z = 0) with Board-formed Concrete Pillars & Sunset Courtyard Backdrop
+    // Entrance concrete pillars + overhanging charred-wood roof canopy
     const pillarL = new THREE.Mesh(
-      new THREE.BoxGeometry(1.1, HALL_H, 0.55),
+      new THREE.BoxGeometry(0.9, HALL_H, 0.7),
       wallMat
     );
-    pillarL.position.set(-2.6, HALL_H / 2, 0);
+    pillarL.position.set(-2.35, HALL_H / 2, 0);
     proceduralGroup.add(pillarL);
+
     const pillarR = pillarL.clone();
-    pillarR.position.x = 2.6;
+    pillarR.position.x = 2.35;
     proceduralGroup.add(pillarR);
 
-    const lintel = new THREE.Mesh(
-      new THREE.BoxGeometry(HALL_HALF_W * 2, 0.95, 0.55),
+    const canopy = new THREE.Mesh(
+      new THREE.BoxGeometry(9.6, 0.65, 3.6),
       charredWoodMat
     );
-    lintel.position.set(0, HALL_H - 0.475, 0);
-    proceduralGroup.add(lintel);
+    canopy.position.set(0, HALL_H + 0.1, 0.8);
+    proceduralGroup.add(canopy);
 
+    // Open glass pivot doors (angled inward)
+    const doorL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 3.8, 1.45), glassMat);
+    doorL.position.set(-1.82, 1.9, -0.72);
+    proceduralGroup.add(doorL);
+    const doorR = doorL.clone();
+    doorR.position.x = 1.82;
+    proceduralGroup.add(doorR);
+
+    // Charred wood facade wings left & right of entrance
+    const facadeL = new THREE.Mesh(
+      new THREE.BoxGeometry(6.5, HALL_H, 0.35),
+      charredWoodMat
+    );
+    facadeL.position.set(-5.8, HALL_H / 2, 0);
+    proceduralGroup.add(facadeL);
+
+    const facadeR = new THREE.Mesh(
+      new THREE.BoxGeometry(15.0, HALL_H, 0.35),
+      charredWoodMat
+    );
+    facadeR.position.set(10.0, HALL_H / 2, 0);
+    proceduralGroup.add(facadeR);
+
+    // --- VESTIBULE (z = 0 -> -8.5, x = -5.5 -> +5.5) ---
+    const vestCeiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 36),
+      ceilingMat
+    );
+    vestCeiling.rotation.x = Math.PI / 2;
+    vestCeiling.position.set(5.5, HALL_H, -17.5);
+    proceduralGroup.add(vestCeiling);
+
+    // Vestibule Left Wall (x = -5.5, z = 0 -> -8.5)
+    const vestLeftWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(8.5, HALL_H),
+      wallMat
+    );
+    vestLeftWall.rotation.y = Math.PI / 2;
+    vestLeftWall.position.set(-5.5, HALL_H / 2, -4.25);
+    proceduralGroup.add(vestLeftWall);
+
+    // Focal Vestibule Wall STRAIGHT AHEAD (z = -8.5, x = -5.5 -> +5.5) — holds Painting 01!
+    const focalVestWall = new THREE.Mesh(
+      new THREE.BoxGeometry(11.0, HALL_H, 0.3),
+      wallMat
+    );
+    focalVestWall.position.set(0, HALL_H / 2, -8.6);
+    proceduralGroup.add(focalVestWall);
+
+    // --- INNER L-TURN GALLERY WING (x = +5.5 -> +16.5, z = 0 -> -34) ---
+    // Inner Wing West Wall (starts at z = -8.5 -> -34 so there is an open archway from vestibule!)
+    const wingWestWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(25.5, HALL_H),
+      wallMat
+    );
+    wingWestWall.rotation.y = Math.PI / 2;
+    wingWestWall.position.set(5.5, HALL_H / 2, -21.25);
+    proceduralGroup.add(wingWestWall);
+
+    // Inner Wing East Wall (x = +16.5, z = 0 -> -34)
+    const wingEastWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(34, HALL_H),
+      wallMat
+    );
+    wingEastWall.rotation.y = -Math.PI / 2;
+    wingEastWall.position.set(16.5, HALL_H / 2, -17);
+    proceduralGroup.add(wingEastWall);
+
+    // Inner Wing Far North Focal Wall (z = -34, x = +5.5 -> +16.5)
+    const wingFarWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.0, HALL_H),
+      wallMat
+    );
+    wingFarWall.position.set(11.0, HALL_H / 2, -34);
+    proceduralGroup.add(wingFarWall);
+
+    // Sunset sky backdrop behind exterior patio
     const textureLoader = new THREE.TextureLoader();
     const patioTex = textureLoader.load(TOUR_MEDIA.entranceImage);
     patioTex.colorSpace = THREE.SRGBColorSpace;
-    const patioBackdrop = new THREE.Mesh(
-      new THREE.PlaneGeometry(18, 9),
+    const skyBackdrop = new THREE.Mesh(
+      new THREE.PlaneGeometry(28, 14),
       new THREE.MeshBasicMaterial({ map: patioTex })
     );
-    patioBackdrop.rotation.y = Math.PI;
-    patioBackdrop.position.set(0, 2.5, 2.2);
-    proceduralGroup.add(patioBackdrop);
+    skyBackdrop.rotation.y = Math.PI;
+    skyBackdrop.position.set(0, 4.0, 14);
+    proceduralGroup.add(skyBackdrop);
 
-    // Central Architectural Partition Wall
-    const partition = new THREE.Mesh(
-      new THREE.BoxGeometry(0.64, 3.7, 16.5),
-      wallMat
+    // --- AUTOMATIC DRACO-ENABLED .GLB LOADER (public/models/gallery.glb or drag-and-drop) ---
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath(
+      "https://www.gstatic.com/draco/versioned/decoders/1.5.7/"
     );
-    partition.position.set(0, 1.85, -17.0);
-    partition.castShadow = true;
-    partition.receiveShadow = true;
-    proceduralGroup.add(partition);
-
-    // Automatic Baked Lightmap .glb Architectural Scene Loader
-    // Drop a Blender Cycles / Unreal baked gallery at public/models/gallery.glb
-    // (or drag-and-drop a .glb file onto the browser window) to replace procedural walls automatically.
     const gltfLoader = new GLTFLoader();
-    let customModel: THREE.Object3D | null = null;
+    gltfLoader.setDRACOLoader(dracoLoader);
 
+    let customModel: THREE.Object3D | null = null;
     const loadBakedModel = (url: string) => {
       gltfLoader.load(
         url,
@@ -487,82 +582,49 @@ export function VirtualMuseum3D({
           proceduralGroup.visible = false;
         },
         undefined,
-        () => {
-          // No custom /models/gallery.glb yet — keep clean procedural architecture
-        }
+        () => {}
       );
     };
 
-    // Check if public/models/gallery.glb exists
     fetch("/models/gallery.glb", { method: "HEAD" })
       .then((res) => {
         if (res.ok) loadBakedModel("/models/gallery.glb");
       })
       .catch(() => {});
 
-    const onDragOver = (e: DragEvent) => {
-      e.preventDefault();
-    };
+    const onDragOver = (e: DragEvent) => e.preventDefault();
     const onDrop = (e: DragEvent) => {
       e.preventDefault();
       const file = e.dataTransfer?.files?.[0];
       if (file && file.name.toLowerCase().endsWith(".glb")) {
-        const blobUrl = URL.createObjectURL(file);
-        loadBakedModel(blobUrl);
+        loadBakedModel(URL.createObjectURL(file));
       }
     };
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("drop", onDrop);
 
     // Warm Architectural Lighting
-    scene.add(new THREE.AmbientLight("#f6ead8", 0.52));
-    scene.add(new THREE.HemisphereLight("#ffeed4", "#4a3f34", 0.6));
+    scene.add(new THREE.AmbientLight("#f6ead8", 0.56));
+    scene.add(new THREE.HemisphereLight("#ffeed4", "#4a3f34", 0.62));
 
-    const sunLight = new THREE.DirectionalLight("#ffd9a8", 1.2);
-    sunLight.position.set(1.5, 4.2, 6.0);
-    sunLight.target.position.set(0, 0.5, -12);
-    sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.bias = -0.0005;
+    const sunLight = new THREE.DirectionalLight("#ffd9a8", 1.25);
+    sunLight.position.set(1.5, 4.2, 10.0);
+    sunLight.target.position.set(0, 1.0, -8);
     scene.add(sunLight);
     scene.add(sunLight.target);
 
     const lightPositions: Array<[number, number, number]> = [
       [0, 3.9, -4.5],
-      [-3.8, 3.9, -10.5],
-      [-3.8, 3.9, -19.5],
-      [-3.8, 3.9, -28.0],
-      [3.8, 3.9, -10.5],
-      [3.8, 3.9, -19.5],
-      [3.8, 3.9, -28.0],
-      [0, 3.9, -31.0],
+      [6.0, 3.9, -4.5],
+      [11.0, 3.9, -11.0],
+      [11.0, 3.9, -19.0],
+      [11.0, 3.9, -28.0],
     ];
     lightPositions.forEach(([lx, ly, lz]) => {
-      const pt = new THREE.PointLight("#ffdfb3", 8.5, 16, 1.5);
+      const pt = new THREE.PointLight("#ffdfb3", 9.0, 18, 1.5);
       pt.position.set(lx, ly, lz);
       scene.add(pt);
     });
-
-    // Subtle floating golden dust motes in the sunlit gallery air
-    const dustCount = 160;
-    const dustPos = new Float32Array(dustCount * 3);
-    for (let i = 0; i < dustCount; i++) {
-      dustPos[i * 3] = (Math.random() - 0.5) * 13;
-      dustPos[i * 3 + 1] = 0.6 + Math.random() * 3.5;
-      dustPos[i * 3 + 2] = -2 - Math.random() * 30;
-    }
-    const dustGeo = new THREE.BufferGeometry();
-    dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
-    const dustPoints = new THREE.Points(
-      dustGeo,
-      new THREE.PointsMaterial({
-        color: "#ffe7be",
-        size: 0.025,
-        transparent: true,
-        opacity: 0.35,
-      })
-    );
-    scene.add(dustPoints);
 
     // Hang all 16 Framed Paintings
     const washTex = createLightWashTexture();
@@ -583,14 +645,15 @@ export function VirtualMuseum3D({
 
       const aspect = p.artwork.width / p.artwork.height;
       const maxDim =
-        p.artwork.index === "15" || p.artwork.index === "16" ? 2.2 : 1.82;
+        p.artwork.index === "01" ||
+        p.artwork.index === "15" ||
+        p.artwork.index === "16"
+          ? 2.25
+          : 1.8;
       let artW = maxDim;
       let artH = maxDim;
-      if (aspect >= 1) {
-        artH = maxDim / aspect;
-      } else {
-        artW = maxDim * aspect;
-      }
+      if (aspect >= 1) artH = maxDim / aspect;
+      else artW = maxDim * aspect;
 
       const matPad = 0.1;
       const framePad = 0.055;
@@ -624,7 +687,6 @@ export function VirtualMuseum3D({
         ),
         frameMat
       );
-      frameMesh.castShadow = true;
       group.add(frameMesh);
 
       const goldTrim = new THREE.Mesh(
@@ -647,14 +709,13 @@ export function VirtualMuseum3D({
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
-      const artMat = new THREE.MeshStandardMaterial({
-        map: tex,
-        roughness: 0.5,
-        metalness: 0.03,
-      });
       const artMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(artW, artH),
-        artMat
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: 0.5,
+          metalness: 0.03,
+        })
       );
       artMesh.position.z = 0.04;
       artMesh.userData = { artworkId: p.artwork.id };
@@ -671,22 +732,7 @@ export function VirtualMuseum3D({
       scene.add(group);
     });
 
-    // Golden floor cursor ring for click-to-walk
-    const floorCursor = new THREE.Mesh(
-      new THREE.RingGeometry(0.2, 0.26, 32),
-      new THREE.MeshBasicMaterial({
-        color: "#C8A96A",
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.85,
-      })
-    );
-    floorCursor.rotation.x = -Math.PI / 2;
-    floorCursor.position.y = 0.018;
-    floorCursor.visible = false;
-    scene.add(floorCursor);
-
-    // Controls
+    // Camera Controls (Continuous Scroll-to-Walk + Free-Roam WASD & 360° Drag)
     let yaw = 0;
     let pitch = 0;
     const keys = new Set<string>();
@@ -699,12 +745,18 @@ export function VirtualMuseum3D({
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
 
-    const clampPosition = (pos: THREE.Vector3) => {
-      pos.x = Math.max(-HALL_HALF_W + 0.9, Math.min(HALL_HALF_W - 0.9, pos.x));
-      pos.z = Math.max(-HALL_DEPTH + 1.1, Math.min(-1.2, pos.z));
-      if (pos.z < -8.2 && pos.z > -25.8 && Math.abs(pos.x) < 0.95) {
-        pos.x = pos.x < 0 ? -0.95 : 0.95;
-      }
+    const onWheel = (e: WheelEvent) => {
+      if (!activeRef.current) return;
+      freeRoamRef.current = false;
+      glideTargetRef.current = null;
+      const base =
+        targetScrollTRef.current !== null
+          ? targetScrollTRef.current
+          : scrollTRef.current;
+      targetScrollTRef.current = Math.max(
+        0,
+        Math.min(1, base + e.deltaY * 0.00038)
+      );
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -728,7 +780,9 @@ export function VirtualMuseum3D({
         prevX = e.clientX;
         prevY = e.clientY;
 
+        freeRoamRef.current = true;
         glideTargetRef.current = null;
+        targetScrollTRef.current = null;
         yaw -= dx * 0.0032;
         pitch = Math.max(-0.42, Math.min(0.45, pitch - dy * 0.0026));
         return;
@@ -736,24 +790,13 @@ export function VirtualMuseum3D({
 
       raycaster.setFromCamera(pointer, camera);
       const artHits = raycaster.intersectObjects(interactiveMeshes, false);
-      if (artHits.length > 0 && artHits[0].distance < 16) {
+      if (artHits.length > 0 && artHits[0].distance < 18) {
         const artId = artHits[0].object.userData.artworkId as string;
         const found = ARTWORKS.find((a) => a.id === artId);
         setHoveredTitle(found ? `${found.index} · ${found.title}` : null);
         renderer.domElement.style.cursor = "pointer";
-        floorCursor.visible = false;
-        return;
-      }
-
-      setHoveredTitle(null);
-      const floorHits = raycaster.intersectObject(floorOverlay, false);
-      if (floorHits.length > 0 && floorHits[0].distance < 18) {
-        const pt = floorHits[0].point;
-        floorCursor.position.set(pt.x, 0.018, pt.z);
-        floorCursor.visible = true;
-        renderer.domElement.style.cursor = "grab";
       } else {
-        floorCursor.visible = false;
+        setHoveredTitle(null);
         renderer.domElement.style.cursor = "grab";
       }
     };
@@ -777,9 +820,11 @@ export function VirtualMuseum3D({
           const distToView = camera.position.distanceTo(
             new THREE.Vector3(...placement.viewPos)
           );
-          if (distToView < 1.35) {
+          if (distToView < 1.5) {
             onInspectRef.current(placement.artwork);
           } else {
+            freeRoamRef.current = true;
+            targetScrollTRef.current = null;
             glideTargetRef.current = {
               pos: new THREE.Vector3(...placement.viewPos),
               yaw: placement.viewYaw,
@@ -788,21 +833,7 @@ export function VirtualMuseum3D({
             };
             onFocusedRef.current(placement.artwork);
           }
-          return;
         }
-      }
-
-      const floorHits = raycaster.intersectObject(floorOverlay, false);
-      if (floorHits.length > 0 && floorHits[0].distance < 20) {
-        const pt = floorHits[0].point.clone();
-        pt.y = EYE_HEIGHT;
-        clampPosition(pt);
-        glideTargetRef.current = {
-          pos: pt,
-          yaw,
-          pitch: 0,
-          artwork: null,
-        };
       }
     };
 
@@ -821,13 +852,13 @@ export function VirtualMuseum3D({
         ].includes(e.code)
       ) {
         keys.add(e.code);
+        freeRoamRef.current = true;
         glideTargetRef.current = null;
+        targetScrollTRef.current = null;
       }
     };
 
-    const onKeyUp = (e: KeyboardEvent) => {
-      keys.delete(e.code);
-    };
+    const onKeyUp = (e: KeyboardEvent) => keys.delete(e.code);
 
     const onResize = () => {
       if (!container) return;
@@ -841,6 +872,7 @@ export function VirtualMuseum3D({
 
     const dom = renderer.domElement;
     dom.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("wheel", onWheel, { passive: true });
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("keydown", onKeyDown);
@@ -855,17 +887,27 @@ export function VirtualMuseum3D({
       rafId = window.requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
 
-      dustPoints.rotation.y += dt * 0.012;
-
       if (activeRef.current) {
-        const target = glideTargetRef.current;
-        if (target) {
+        if (!freeRoamRef.current && targetScrollTRef.current !== null) {
+          // Smooth continuous scroll-to-walk along the patio -> vestibule -> L-turn spline
+          scrollTRef.current +=
+            (targetScrollTRef.current - scrollTRef.current) *
+            Math.min(1, dt * 4.5);
+          const t = Math.max(0, Math.min(0.999, scrollTRef.current));
+          const pos = WALK_PATH.getPoint(t);
+          const lookAtPt = WALK_PATH.getPoint(Math.min(1, t + 0.05));
+          camera.position.copy(pos);
+          const dx = lookAtPt.x - pos.x;
+          const dz = lookAtPt.z - pos.z;
+          yaw = Math.atan2(-dx, -dz);
+          pitch = 0;
+        } else if (glideTargetRef.current) {
+          const target = glideTargetRef.current;
           camera.position.lerp(target.pos, Math.min(1, dt * 3.8));
           let diff = ((target.yaw - yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
           if (diff < -Math.PI) diff += Math.PI * 2;
           yaw += diff * Math.min(1, dt * 4.5);
           pitch += (target.pitch - pitch) * Math.min(1, dt * 4.5);
-
           if (
             camera.position.distanceTo(target.pos) < 0.04 &&
             Math.abs(diff) < 0.02
@@ -873,7 +915,7 @@ export function VirtualMuseum3D({
             glideTargetRef.current = null;
           }
         } else {
-          const speed = 4.4;
+          const speed = 4.6;
           const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
           const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
           const move = new THREE.Vector3();
@@ -886,7 +928,6 @@ export function VirtualMuseum3D({
           if (move.lengthSq() > 0) {
             move.normalize().multiplyScalar(speed * dt);
             camera.position.add(move);
-            clampPosition(camera.position);
             walkTime += dt * 7.5;
             camera.position.y = EYE_HEIGHT + Math.sin(walkTime) * 0.02;
           } else {
@@ -895,17 +936,18 @@ export function VirtualMuseum3D({
           }
         }
 
-        const room =
-          camera.position.z > -7.5
-            ? "El vestíbulo"
-            : camera.position.z < -26
-            ? "Sala Final — Oro"
-            : camera.position.x < 0
-            ? "Sala I — Grafito"
-            : "Sala II — Lienzo y Oro";
+        const isExterior = camera.position.z > 1.2;
+        const room = isExterior
+          ? "El patio exterior"
+          : camera.position.x < 4.5
+          ? "El vestíbulo"
+          : camera.position.z > -22
+          ? "Sala I — Grafito"
+          : "Sala II — Lienzo y Oro";
+
         if (room !== lastRoom) {
           lastRoom = room;
-          onRoomRef.current(room);
+          onRoomRef.current(room, isExterior);
         }
       }
 
@@ -920,6 +962,7 @@ export function VirtualMuseum3D({
     return () => {
       window.cancelAnimationFrame(rafId);
       dom.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("wheel", onWheel);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("keydown", onKeyDown);
@@ -927,6 +970,7 @@ export function VirtualMuseum3D({
       window.removeEventListener("resize", onResize);
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("drop", onDrop);
+      dracoLoader.dispose();
       envTex.dispose();
       pmrem.dispose();
       composer.dispose();
