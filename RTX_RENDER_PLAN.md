@@ -11,9 +11,11 @@ Para que las 16 pinturas ya configuradas en `components/VirtualMuseum3D.tsx` cai
 | Zona | Coordenadas (`X`, `Z`) | Altura (`Y`) | Notas |
 | :--- | :--- | :--- | :--- |
 | **Patio exterior** | `X: -10 a +10`, `Z: 0 a +12` | Abierto | Pasillo central de laja (`X: -2.6 a +2.6`), espejos de agua de basalto a los lados, cerezos japoneses al fondo. |
+| **Ventanal izquierdo (cristal piso a techo)** | `X: -9.6 a -2.8`, `Z: 0` | `0 a 4.1 m` | Cristal transparente con cancelería negra vertical; **desde afuera se ven las pinturas del ala izquierda** igual que en `6ab12de0.jpeg`. |
 | **Puertas pivotantes de cristal** | `X: -1.9 a +1.9`, `Z: 0` | `0 a 3.8 m` | Abiertas hacia adentro, flanqueadas por 2 columnas de concreto aparente (`X = ±2.35`). |
-| **Vestíbulo** | `X: -5.5 a +5.5`, `Z: 0 a -8.5` | `4.6 m` | **Muro frontal en `Z = -8.5`** donde cuelga la **Obra 01 (*Raíces que permanecen*)** justo de frente al entrar. |
-| **Giro en L hacia la derecha** | `X: +5.5 a +16.5`, `Z: 0 a -34` | `4.6 m` | A la derecha del vestíbulo (`X = +5.5`, entre `Z = 0` y `Z = -8.5`) queda el vano abierto que dobla hacia el pasillo principal. |
+| **Fachada derecha** | `X: +2.8 a +16.5`, `Z: 0` | `4.6 m` | Muro sólido de madera carbonizada *shou sugi ban* (igual que en `6ab12de0.jpeg`). |
+| **Vestíbulo** | `X: -5.5 a +5.5`, `Z: 0 a -8.5` | `4.6 m` | **Muro frontal en `Z = -8.5`** donde cuelga la **Obra 01 (*Raíces que permanecen*)** justo de frente al entrar, y **Obra 02** visible a la izquierda. |
+| **Giro en L hacia la derecha** | `X: +5.5 a +16.5`, `Z: 0 a -34` | `4.6 m` | A la derecha del vestíbulo (`X = +5.5`, entre `Z = 0` y `Z = -8.5`) queda el pasillo iluminado que se ve al fondo derecho en `6ab12de0.jpeg` y dobla hacia las salas interiores. |
 | **Obras 03–08 (Muro Oeste del pasillo)** | `X = +5.5` | `Y = 1.85 m` | `Z = -11.5, -15.5, -19.5, -23.5, -27.5, -31.0` |
 | **Obras 09–14 (Muro Este del pasillo)** | `X = +16.5` | `Y = 1.85 m` | `Z = -5.5, -10.5, -15.5, -20.5, -25.5, -30.5` |
 | **Obras 15–16 (Muro Final Norte)** | `Z = -34.0` | `Y = 1.92 m` | `X = +8.8` (*Carmen*) y `X = +13.2` (*Ángel de oro*). |
