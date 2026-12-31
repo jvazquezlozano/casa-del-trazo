@@ -312,6 +312,102 @@ function createLightWashTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createSoftShadowTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext("2d")!;
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.shadowColor = "rgba(16, 11, 7, 0.52)";
+  ctx.shadowBlur = 28;
+  ctx.fillStyle = "rgba(16, 11, 7, 0.44)";
+  ctx.fillRect(36, 36, size - 72, size - 72);
+  ctx.restore();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createPlacardTexture(
+  artwork: Artwork,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const w = 512;
+  const h = 220;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d")!;
+
+  // Warm museum archival cotton cardstock
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, "#ede6da");
+  bg.addColorStop(1, "#e1d7c6");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Fine perimeter hairline
+  ctx.strokeStyle = "rgba(42, 34, 26, 0.16)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(8, 8, w - 16, h - 16);
+
+  // Warm brass index bar
+  ctx.fillStyle = "#9c7c44";
+  ctx.fillRect(28, 30, 34, 3);
+
+  ctx.fillStyle = "#7a6034";
+  ctx.font = "600 18px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    `${artwork.index}  ·  ${artwork.category.toUpperCase()}`,
+    74,
+    38
+  );
+
+  // Artwork title (auto-fit font size)
+  ctx.fillStyle = "#1c1713";
+  let titleSize = 32;
+  ctx.font = `600 ${titleSize}px Georgia, "Times New Roman", serif`;
+  while (ctx.measureText(artwork.title).width > w - 56 && titleSize > 21) {
+    titleSize -= 2;
+    ctx.font = `600 ${titleSize}px Georgia, "Times New Roman", serif`;
+  }
+  ctx.fillText(artwork.title, 28, 98);
+
+  // Medium
+  ctx.fillStyle = "#4d4338";
+  ctx.font = "400 20px system-ui, -apple-system, sans-serif";
+  ctx.fillText(artwork.medium, 28, 140);
+
+  // Dimensions & Year
+  ctx.fillStyle = "#74685a";
+  ctx.font = "500 17px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`${artwork.dimensions}  ·  ${artwork.year}`, 28, 178);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+function createDustMoteTexture(): THREE.CanvasTexture {
+  const size = 64;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext("2d")!;
+  const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 30);
+  grad.addColorStop(0, "rgba(255, 240, 206, 0.95)");
+  grad.addColorStop(0.4, "rgba(255, 224, 172, 0.35)");
+  grad.addColorStop(1, "rgba(255, 210, 145, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 interface VirtualMuseum3DProps {
   active: boolean;
   /** External request to glide camera to a specific artwork id */
@@ -417,7 +513,8 @@ export function VirtualMuseum3D({
       antialias: true,
       powerPreference: "high-performance",
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    renderer.setPixelRatio(dpr);
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
@@ -425,7 +522,18 @@ export function VirtualMuseum3D({
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
-    const composer = new EffectComposer(renderer);
+    // WebGL2 MSAA 4x post-processing render target for razor-sharp mullions, louvers & frame edges
+    const composerRT = new THREE.WebGLRenderTarget(
+      Math.max(1, Math.floor(container.clientWidth * dpr)),
+      Math.max(1, Math.floor(container.clientHeight * dpr)),
+      {
+        type: THREE.HalfFloatType,
+        samples: 4,
+      }
+    );
+    const composer = new EffectComposer(renderer, composerRT);
+    composer.setPixelRatio(dpr);
+    composer.setSize(container.clientWidth, container.clientHeight);
     composer.addPass(new RenderPass(scene, camera));
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(container.clientWidth, container.clientHeight),
@@ -511,9 +619,10 @@ export function VirtualMuseum3D({
       new THREE.ShapeGeometry(createInteriorFloorShape()),
       {
         clipBias: 0.003,
-        textureWidth: Math.min(1024, Math.floor(container.clientWidth)),
-        textureHeight: Math.min(1024, Math.floor(container.clientHeight)),
+        textureWidth: Math.min(1536, Math.floor(container.clientWidth * dpr)),
+        textureHeight: Math.min(1536, Math.floor(container.clientHeight * dpr)),
         color: 0x9b8c7a,
+        multisample: 4,
       }
     );
     interiorReflector.rotation.x = -Math.PI / 2;
@@ -798,8 +907,29 @@ export function VirtualMuseum3D({
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("drop", onDrop);
 
-    // Hang all 16 Framed Paintings
+    // Hang all 16 Framed Paintings with true 3D recessed shadow-box frames, feathered shadows & readable placards
     const interactiveMeshes: THREE.Object3D[] = [];
+    const disposableTextures: THREE.Texture[] = [];
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+    const softShadowTex = createSoftShadowTexture();
+    disposableTextures.push(softShadowTex);
+    const softShadowMat = new THREE.MeshBasicMaterial({
+      map: softShadowTex,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+    });
+
+    const placardEdgeMat = new THREE.MeshStandardMaterial({
+      color: "#d4cbbd",
+      roughness: 0.88,
+    });
+
+    const innerBevelMat = new THREE.MeshStandardMaterial({
+      color: "#b9ae9e",
+      roughness: 0.92,
+    });
 
     PLACEMENTS.forEach((p) => {
       const group = new THREE.Group();
@@ -819,81 +949,191 @@ export function VirtualMuseum3D({
       else artW = maxDim * aspect;
 
       const matPad = 0.1;
-      const framePad = 0.055;
+      const frameBar = 0.052;
+      const frameDepth = 0.086;
+      const innerW = artW + matPad * 2;
+      const innerH = artH + matPad * 2;
+      const outerW = innerW + frameBar * 2;
+      const outerH = innerH + frameBar * 2;
 
+      // Wall plane is exactly at local z = -0.080; seat frame & placard flush with an 8mm cleat shadow gap
       const washPlane = new THREE.Mesh(
         new THREE.PlaneGeometry(artW + 1.4, artH + 1.9),
         washMat
       );
-      washPlane.position.set(0, 0.35, -0.015);
+      washPlane.position.set(0, 0.35, -0.076);
       group.add(washPlane);
 
+      // Soft feathered ambient contact shadow right against the travertine plaster wall
       const shadowPlane = new THREE.Mesh(
-        new THREE.PlaneGeometry(
-          artW + (matPad + framePad) * 2 + 0.09,
-          artH + (matPad + framePad) * 2 + 0.09
-        ),
-        new THREE.MeshBasicMaterial({
-          color: "#1a140f",
-          transparent: true,
-          opacity: 0.28,
-        })
+        new THREE.PlaneGeometry(outerW + 0.24, outerH + 0.24),
+        softShadowMat
       );
-      shadowPlane.position.set(0.02, -0.03, -0.008);
+      shadowPlane.position.set(0.014, -0.028, -0.074);
       group.add(shadowPlane);
 
-      const frameMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(
-          artW + (matPad + framePad) * 2,
-          artH + (matPad + framePad) * 2,
-          0.065
-        ),
-        frameMat
-      );
-      group.add(frameMesh);
-
-      const goldTrim = new THREE.Mesh(
-        new THREE.BoxGeometry(
-          artW + matPad * 2 + 0.016,
-          artH + matPad * 2 + 0.016,
-          0.07
-        ),
-        brassMat
-      );
-      group.add(goldTrim);
-
+      // Recessed gallery backplane + archival linen mat board inside the shadow-box cavity
       const matMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(artW + matPad * 2, artH + matPad * 2, 0.074),
+        new THREE.BoxGeometry(innerW + 0.012, innerH + 0.012, 0.024),
         matBoardMat
       );
+      matMesh.position.z = -0.056;
       group.add(matMesh);
+
+      // 4 sculpted perimeter frame rails creating a true 3D recessed shadow-box profile
+      const frameCenterZ = -0.072 + frameDepth / 2;
+      const topRail = new THREE.Mesh(
+        new THREE.BoxGeometry(outerW, frameBar, frameDepth),
+        frameMat
+      );
+      topRail.position.set(0, (innerH + frameBar) / 2, frameCenterZ);
+      group.add(topRail);
+
+      const botRail = new THREE.Mesh(
+        new THREE.BoxGeometry(outerW, frameBar, frameDepth),
+        frameMat
+      );
+      botRail.position.set(0, -(innerH + frameBar) / 2, frameCenterZ);
+      group.add(botRail);
+
+      const leftRail = new THREE.Mesh(
+        new THREE.BoxGeometry(frameBar, innerH, frameDepth),
+        frameMat
+      );
+      leftRail.position.set(-(innerW + frameBar) / 2, 0, frameCenterZ);
+      group.add(leftRail);
+
+      const rightRail = new THREE.Mesh(
+        new THREE.BoxGeometry(frameBar, innerH, frameDepth),
+        frameMat
+      );
+      rightRail.position.set((innerW + frameBar) / 2, 0, frameCenterZ);
+      group.add(rightRail);
+
+      // Recessed brushed-brass inner fillet lip catching subtle architectural highlights
+      const lipThick = 0.011;
+      const lipDepth = 0.058;
+      const lipCenterZ = -0.062 + lipDepth / 2;
+      const topLip = new THREE.Mesh(
+        new THREE.BoxGeometry(innerW + lipThick * 2, lipThick, lipDepth),
+        brassMat
+      );
+      topLip.position.set(0, innerH / 2 - lipThick / 2, lipCenterZ);
+      group.add(topLip);
+
+      const botLip = topLip.clone();
+      botLip.position.y = -(innerH / 2 - lipThick / 2);
+      group.add(botLip);
+
+      const leftLip = new THREE.Mesh(
+        new THREE.BoxGeometry(lipThick, innerH, lipDepth),
+        brassMat
+      );
+      leftLip.position.set(-(innerW / 2 - lipThick / 2), 0, lipCenterZ);
+      group.add(leftLip);
+
+      const rightLip = leftLip.clone();
+      rightLip.position.x = innerW / 2 - lipThick / 2;
+      group.add(rightLip);
+
+      // Subtle beveled mat window cutout recess around the artwork
+      const bevelPad = 0.008;
+      const artBackBevel = new THREE.Mesh(
+        new THREE.PlaneGeometry(artW + bevelPad * 2, artH + bevelPad * 2),
+        innerBevelMat
+      );
+      artBackBevel.position.z = -0.0435;
+      group.add(artBackBevel);
 
       const tex = textureLoader.load(p.artwork.image);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      tex.anisotropy = maxAniso;
+      disposableTextures.push(tex);
 
+      // Artwork seated cleanly inside the recessed shadow-box frame with museum anti-reflective glazing sheen
       const artMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(artW, artH),
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshPhysicalMaterial({
           map: tex,
-          roughness: 0.78,
+          roughness: 0.72,
           metalness: 0.01,
+          clearcoat: 0.16,
+          clearcoatRoughness: 0.28,
         })
       );
-      artMesh.position.z = 0.04;
+      artMesh.position.z = -0.041;
       artMesh.userData = { artworkId: p.artwork.id };
       group.add(artMesh);
       interactiveMeshes.push(artMesh);
 
+      // High-DPI readable museum wall placard seated flush against the travertine wall
+      const placardTex = createPlacardTexture(p.artwork, maxAniso);
+      disposableTextures.push(placardTex);
+      const placardFaceMat = new THREE.MeshStandardMaterial({
+        map: placardTex,
+        roughness: 0.84,
+        metalness: 0.02,
+      });
       const placard = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 0.12, 0.012),
-        matBoardMat
+        new THREE.BoxGeometry(0.34, 0.145, 0.01),
+        [
+          placardEdgeMat,
+          placardEdgeMat,
+          placardEdgeMat,
+          placardEdgeMat,
+          placardFaceMat,
+          placardEdgeMat,
+        ]
       );
-      placard.position.set(0, -(artH / 2 + matPad + framePad + 0.17), 0.008);
+      placard.position.set(0, -(outerH / 2 + 0.175), -0.072);
       group.add(placard);
 
       scene.add(group);
     });
+
+    // Subtle golden sunlit atmospheric dust motes drifting inside the vestibule & skylight chambers
+    const dustCount = 160;
+    const dustPositions = new Float32Array(dustCount * 3);
+    const dustBase = new Float32Array(dustCount * 3);
+    const dustPhases = new Float32Array(dustCount);
+    const dustZones = [
+      { minX: -2.0, maxX: 2.0, minY: 0.45, maxY: 3.7, minZ: -7.8, maxZ: -0.6 }, // Vestibule beam
+      { minX: -8.0, maxX: -2.6, minY: 0.45, maxY: 3.6, minZ: -7.8, maxZ: -0.8 }, // Sala I glass light
+      { minX: 2.0, maxX: 10.4, minY: 0.5, maxY: 4.0, minZ: -19.0, maxZ: -7.6 }, // Sala II skylight
+      { minX: 1.0, maxX: 9.8, minY: 0.5, maxY: 4.0, minZ: -31.8, maxZ: -22.6 }, // Sala III skylight
+    ];
+    for (let i = 0; i < dustCount; i++) {
+      const z = dustZones[i % dustZones.length];
+      const px = z.minX + Math.random() * (z.maxX - z.minX);
+      const py = z.minY + Math.random() * (z.maxY - z.minY);
+      const pz = z.minZ + Math.random() * (z.maxZ - z.minZ);
+      dustPositions[i * 3] = px;
+      dustPositions[i * 3 + 1] = py;
+      dustPositions[i * 3 + 2] = pz;
+      dustBase[i * 3] = px;
+      dustBase[i * 3 + 1] = py;
+      dustBase[i * 3 + 2] = pz;
+      dustPhases[i] = Math.random() * Math.PI * 2;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute(
+      "position",
+      new THREE.BufferAttribute(dustPositions, 3)
+    );
+    const dustTex = createDustMoteTexture();
+    disposableTextures.push(dustTex);
+    const dustMat = new THREE.PointsMaterial({
+      map: dustTex,
+      size: 0.052,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      color: "#ffe4b5",
+      sizeAttenuation: true,
+    });
+    const dustPoints = new THREE.Points(dustGeo, dustMat);
+    scene.add(dustPoints);
 
     // 2 warm canopy soffit downlight lenses visible under the exterior entrance canopy
     [-1.05, 1.05].forEach((cx) => {
@@ -1194,6 +1434,20 @@ export function VirtualMuseum3D({
       camera.rotation.y = yaw;
       camera.rotation.x = pitch;
 
+      // Gentle sunbeam dust drift
+      const elapsed = clock.elapsedTime;
+      const posAttr = dustGeo.getAttribute("position") as THREE.BufferAttribute;
+      for (let i = 0; i < dustCount; i++) {
+        const ph = dustPhases[i];
+        posAttr.setXYZ(
+          i,
+          dustBase[i * 3] + Math.sin(elapsed * 0.22 + ph) * 0.18,
+          dustBase[i * 3 + 1] + Math.cos(elapsed * 0.17 + ph * 1.3) * 0.14,
+          dustBase[i * 3 + 2] + Math.sin(elapsed * 0.19 + ph * 0.7) * 0.18
+        );
+      }
+      posAttr.needsUpdate = true;
+
       composer.render();
     };
 
@@ -1211,6 +1465,11 @@ export function VirtualMuseum3D({
       window.removeEventListener("resize", onResize);
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("drop", onDrop);
+      disposableTextures.forEach((t) => t.dispose());
+      dustGeo.dispose();
+      dustMat.dispose();
+      interiorReflector.dispose();
+      composerRT.dispose();
       dracoLoader.dispose();
       envTex.dispose();
       pmrem.dispose();
