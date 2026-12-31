@@ -580,14 +580,26 @@ export function VirtualMuseum3D({
     doorR.position.x = 1.82;
     proceduralGroup.add(doorR);
 
-    // Charred wood facade wings left & right of entrance
-    const facadeL = new THREE.Mesh(
-      new THREE.BoxGeometry(6.5, HALL_H, 0.35),
-      charredWoodMat
+    // Left facade: FLOOR-TO-CEILING GLASS WINDOW WALL (matching 6ab12de0.jpeg!)
+    // Allows seeing the Left Wing paintings directly from the exterior patio
+    const leftGlassWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.2, HALL_H - 0.5),
+      glassMat
     );
-    facadeL.position.set(-5.8, HALL_H / 2, 0);
-    proceduralGroup.add(facadeL);
+    leftGlassWall.position.set(-6.2, (HALL_H - 0.5) / 2, 0);
+    proceduralGroup.add(leftGlassWall);
 
+    // Black-steel vertical window mullions on the left glass facade
+    [-9.6, -7.2, -4.8, -2.8].forEach((mx) => {
+      const mullion = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, HALL_H - 0.4, 0.14),
+        charredWoodMat
+      );
+      mullion.position.set(mx, (HALL_H - 0.4) / 2, 0);
+      proceduralGroup.add(mullion);
+    });
+
+    // Right facade: solid Shou Sugi Ban charred-wood wall (matching 6ab12de0.jpeg)
     const facadeR = new THREE.Mesh(
       new THREE.BoxGeometry(15.0, HALL_H, 0.35),
       charredWoodMat
