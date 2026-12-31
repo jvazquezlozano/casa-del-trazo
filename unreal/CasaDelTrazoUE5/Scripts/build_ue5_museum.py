@@ -1314,13 +1314,19 @@ def build_level():
                 fix.set_actor_scale3d(unreal.Vector(0.075, 0.075, 0.16))
                 fix.static_mesh_component.set_material(0, track_mat)
 
-    # Ambient room skylight/vestibule fill matched within <= 100K of each hall's artwork projectors
-    for sname, loc, sw, sh, inten, temp, shadows in [
-        ("RectLight_Vestibule_WarmGlow", (0.0, -320.0, 415.0), 340.0, 520.0, 380.0, 3500.0, False),
-        ("RectLight_Vestibule_DoorWash", (0.0, -680.0, 410.0), 420.0, 320.0, 280.0, 3500.0, False),
-        ("RectLight_Skylight_Sala1", (-370.0, -1235.0, 452.0), 460.0, 220.0, 720.0, 3900.0, True),
-        ("RectLight_Skylight_Sala2", (630.0, -1420.0, 488.0), 620.0, 760.0, 980.0, 3500.0, True),
-        ("RectLight_Skylight_Sala3", (550.0, -2735.0, 494.0), 620.0, 660.0, 880.0, 3000.0, True),
+    # Ambient room skylights + soft architectural corridor fill lights (coherently matched <=100K per hall)
+    # Eliminates pitch-black shadow pockets while preserving the crisp 3:1 museum focus on all 16 artworks!
+    for sname, loc, sw, sh, inten, temp, shadows, atten in [
+        ("RectLight_Vestibule_WarmGlow", (0.0, -320.0, 415.0), 360.0, 540.0, 920.0, 3500.0, False, 1500.0),
+        ("RectLight_Vestibule_DoorWash", (0.0, -680.0, 410.0), 440.0, 360.0, 740.0, 3500.0, False, 1500.0),
+        ("RectLight_Fill_VestibuleWingL", (-520.0, -430.0, 412.0), 420.0, 420.0, 1150.0, 3500.0, False, 1400.0),
+        ("RectLight_Fill_VestibuleEast", (620.0, -680.0, 412.0), 440.0, 440.0, 1250.0, 3500.0, False, 1500.0),
+        ("RectLight_Fill_Sala2North", (860.0, -980.0, 418.0), 460.0, 420.0, 1300.0, 3500.0, False, 1500.0),
+        ("RectLight_Fill_Sala1South", (-460.0, -1520.0, 418.0), 440.0, 380.0, 1100.0, 3900.0, False, 1400.0),
+        ("RectLight_Fill_CorridorS2S3", (550.0, -2160.0, 412.0), 460.0, 520.0, 1300.0, 3250.0, False, 1500.0),
+        ("RectLight_Skylight_Sala1", (-370.0, -1235.0, 452.0), 460.0, 260.0, 1650.0, 3900.0, True, 1900.0),
+        ("RectLight_Skylight_Sala2", (630.0, -1420.0, 488.0), 620.0, 760.0, 2400.0, 3500.0, True, 2300.0),
+        ("RectLight_Skylight_Sala3", (550.0, -2735.0, 494.0), 620.0, 660.0, 2100.0, 3000.0, True, 2100.0),
     ]:
         rl = actor_sub.spawn_actor_from_class(
             unreal.RectLight,
@@ -1332,6 +1338,7 @@ def build_level():
         safe_set(rc, "intensity_units", unreal.LightUnits.LUMENS)
         rc.set_intensity(inten)
         safe_set(rc, "cast_shadows", shadows)
+        safe_set(rc, "attenuation_radius", atten)
         safe_set(rc, "source_width", sw)
         safe_set(rc, "source_height", sh)
         safe_set(rc, "use_temperature", True)
@@ -1362,8 +1369,9 @@ def build_level():
     safe_set(settings, "auto_exposure_method", unreal.AutoExposureMethod.AEM_BASIC)
     safe_set(settings, "override_auto_exposure_bias", True)
     safe_set(settings, "auto_exposure_bias", 0.0)
+    # Lock EV100 floor at 1.25: lifts architectural room shadows cleanly while never blowing out white paper!
     safe_set(settings, "override_auto_exposure_min_brightness", True)
-    safe_set(settings, "auto_exposure_min_brightness", 1.45)
+    safe_set(settings, "auto_exposure_min_brightness", 1.25)
     safe_set(settings, "override_auto_exposure_max_brightness", True)
     safe_set(settings, "auto_exposure_max_brightness", 3.10)
     safe_set(settings, "override_auto_exposure_speed_up", True)
