@@ -3,7 +3,10 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-UE_ROOT="${UE_ROOT:-/home/studio/.local/opt/UnrealEngine}"
+UE_ROOT="${UE_ROOT:-/home/studio/.local/opt/UnrealEngine-5.9.0}"
+if [[ ! -d "${UE_ROOT}" && -d "/home/studio/.local/opt/UnrealEngine" ]]; then
+  UE_ROOT="/home/studio/.local/opt/UnrealEngine"
+fi
 UE_EDITOR="${UE_ROOT}/Engine/Binaries/Linux/UnrealEditor"
 PS_INFRA="${PS_INFRA:-${UE_ROOT}/Samples/PixelStreaming/WebServers/SignallingWebServer}"
 SIGNAL_PORT="${SIGNAL_PORT:-8888}"

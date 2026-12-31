@@ -3,7 +3,10 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-UE_ROOT="${UE_ROOT:-/home/studio/.local/opt/UnrealEngine}"
+UE_ROOT="${UE_ROOT:-/home/studio/.local/opt/UnrealEngine-5.9.0}"
+if [[ ! -d "${UE_ROOT}" && -d "/home/studio/.local/opt/UnrealEngine" ]]; then
+  UE_ROOT="/home/studio/.local/opt/UnrealEngine"
+fi
 UE_CMD="${UE_ROOT}/Engine/Binaries/Linux/UnrealEditor-Cmd"
 BLENDER_BIN="${BLENDER_BIN:-/home/studio/.local/opt/blender-4.5.18-linux-x64/blender}"
 

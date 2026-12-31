@@ -490,8 +490,99 @@ def build_level():
     )
     start.set_actor_label("PlayerStart_PatioHero")
 
+    # 7. Spawn all 16 Museum Artworks with 3D Recessed Shadow-Box Frames, Brass Fillet & Archival Mat!
+    spawn_framed_artworks(actor_sub)
+
     level_sub.save_current_level()
     unreal.log(f"[CasaDelTrazo] Successfully built self-contained Nanite/Lumen level: {MAP_PATH}!")
+
+
+def create_simple_pbr_mat(mat_name, color_rgba, rough=0.5, metal=0.0):
+    mat_path = f"{MAT_DEST}/{mat_name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
+        return unreal.EditorAssetLibrary.load_asset(mat_path)
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        mat_name, MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
+    )
+    mel = unreal.MaterialEditingLibrary
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -160)
+    c.constant = unreal.LinearColor(*color_rgba)
+    mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 20)
+    r.r = rough
+    mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mt = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 140)
+    mt.r = metal
+    mel.connect_material_property(mt, "", unreal.MaterialProperty.MP_METALLIC)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(mat_path)
+    return mat
+
+
+def create_artwork_canvas_mat(idx, fname):
+    tex_base = os.path.splitext(fname)[0]
+    mat_name = f"M_Artwork_{idx}"
+    mat_path = f"{MAT_DEST}/{mat_name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
+        return unreal.EditorAssetLibrary.load_asset(mat_path)
+    tex_path = f"{ART_DEST}/{tex_base}"
+    tex = unreal.EditorAssetLibrary.load_asset(tex_path) if unreal.EditorAssetLibrary.does_asset_exist(tex_path) else None
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        mat_name, MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
+    )
+    mel = unreal.MaterialEditingLibrary
+    if tex:
+        s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -380, -160)
+        s.texture = tex
+        mel.connect_material_property(s, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 80)
+    r.r = 0.62
+    mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(mat_path)
+    return mat
+
+
+def spawn_framed_artworks(actor_sub):
+    cube_mesh = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cube")
+    if not cube_mesh:
+        unreal.log_warning("[CasaDelTrazo] Missing /Engine/BasicShapes/Cube; skipping artwork frames")
+        return
+
+    mat_frame = create_simple_pbr_mat("M_Frame_DarkWood", (0.025, 0.022, 0.019, 1.0), rough=0.34, metal=0.18)
+    mat_brass = create_simple_pbr_mat("M_Frame_BrushedBrass", (0.76, 0.58, 0.28, 1.0), rough=0.26, metal=0.90)
+    mat_matboard = create_simple_pbr_mat("M_Frame_ArchivalMat", (0.76, 0.72, 0.65, 1.0), rough=0.92, metal=0.0)
+
+    for idx, fname, (px, py, pz), yaw_deg, wpx, hpx in ARTWORK_SPECS:
+        aspect = float(wpx) / float(hpx)
+        max_dim = 215.0 if idx in ("01", "15", "16") else 172.0
+        art_w = max_dim if aspect >= 1.0 else max_dim * aspect
+        art_h = max_dim / aspect if aspect >= 1.0 else max_dim
+        mat_pad = 10.0
+        frame_pad = 5.5
+
+        rad = math.radians(yaw_deg)
+        # Wall normal in UE5 coords (yaw=0 -> faces +Y toward patio; yaw=90 -> faces +X; yaw=-90 -> faces -X; yaw=180 -> faces -Y)
+        nx, ny = math.sin(rad), math.cos(rad)
+        rot = unreal.Rotator(0.0, yaw_deg, 0.0)
+
+        def spawn_slab(label, w_cm, h_cm, depth_cm, offset_n, mat):
+            loc = unreal.Vector(px + nx * offset_n, py + ny * offset_n, pz)
+            a = actor_sub.spawn_actor_from_object(cube_mesh, loc, rot)
+            a.set_actor_label(label)
+            # Cube is 100cm; width along local X, depth along local Y, height along local Z
+            a.set_actor_scale3d(unreal.Vector(w_cm / 100.0, depth_cm / 100.0, h_cm / 100.0))
+            a.static_mesh_component.set_material(0, mat)
+            return a
+
+        # Outer dark shadow-box frame, brass inner fillet, archival linen mat, and canvas slab
+        spawn_slab(f"ArtFrame_{idx}", art_w + (mat_pad + frame_pad) * 2.0, art_h + (mat_pad + frame_pad) * 2.0, 6.0, -4.5, mat_frame)
+        spawn_slab(f"ArtBrass_{idx}", art_w + mat_pad * 2.0 + 1.6, art_h + mat_pad * 2.0 + 1.6, 6.6, -4.2, mat_brass)
+        spawn_slab(f"ArtMat_{idx}", art_w + mat_pad * 2.0, art_h + mat_pad * 2.0, 7.0, -4.0, mat_matboard)
+        art_mat = create_artwork_canvas_mat(idx, fname)
+        spawn_slab(f"ArtCanvas_{idx}", art_w, art_h, 0.8, -0.2, art_mat)
+
+    unreal.log("[CasaDelTrazo] Spawned all 16 3D framed museum artworks!")
 
 
 if __name__ == "__main__":

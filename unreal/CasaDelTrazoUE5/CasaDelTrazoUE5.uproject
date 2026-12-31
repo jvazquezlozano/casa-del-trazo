@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.5",
+	"EngineAssociation": "5.9",
 	"Category": "Architecture",
 	"Description": "Casa del Trazo — Photorealistic 4-Chamber Architectural Art Gallery (Hardware Ray-Traced Lumen, Nanite Displacement, Quixel Megascans & Pixel Streaming 2)",
 	"Plugins": [
