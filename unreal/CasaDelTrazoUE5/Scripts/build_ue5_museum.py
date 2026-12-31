@@ -68,10 +68,10 @@ PBR_MATERIAL_SPECS = {
     "Mat_Shou_Sugi_Ban": ("M_ShouSugiBan", "T_ShouSugiBan", 0.048, 0.50, 0.86, 0.34, "wall", 95.0),
     # Crisp light architectural board-formed concrete pillars matching 6ab12de0.jpeg
     "Mat_Board_Formed_Concrete": ("M_BoardFormedConcrete", "T_BoardConcrete", 1.18, 0.64, 0.90, 0.30, "wall", 125.0),
-    # Architectural museum matte warm-graphite grey plaster (high-contrast luxury gallery walls!)
-    "Mat_Travertine_Stucco": ("M_TravertinePlaster", "T_TravertinePlaster", 0.36, 0.76, 0.94, 0.24, "wall", 155.0),
-    # Tactile brushed light mineral limestone floor catching skylight & gallery spotlights
-    "Mat_Polished_Limestone_Floor": ("M_HonedLimestone", "T_HonedLimestone", 0.72, 0.38, 0.66, 0.38, "floor", 165.0),
+    # Architectural museum matte warm-graphite grey plaster (high-contrast luxury gallery walls, anti-tiled!)
+    "Mat_Travertine_Stucco": ("M_TravertinePlaster", "T_TravertinePlaster", 0.36, 0.76, 0.94, 0.24, "wall", 230.0),
+    # Tactile brushed light mineral limestone floor catching skylight & gallery spotlights (anti-tiled!)
+    "Mat_Polished_Limestone_Floor": ("M_HonedLimestone", "T_HonedLimestone", 0.72, 0.38, 0.66, 0.38, "floor", 220.0),
     "Mat_Cedar_Timber": ("M_CedarTimber", "T_CedarTimber", 0.42, 0.36, 0.64, 0.42, "floor", 130.0),
     "Mat_Moss_Pebble": ("M_RiverPebbles", "T_RiverPebbles", 0.38, 0.38, 0.74, 0.45, "floor", 140.0),
     "Mat_Wet_Gravel_Bed": ("M_WetGravelBed", "T_RiverPebbles", 0.14, 0.48, 0.82, 0.35, "floor", 130.0),
@@ -428,23 +428,82 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
 
     if alb_tex:
         configure_and_save_tex(alb_tex, is_normal=False, is_albedo=True)
-        s_alb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, -260)
+        s_alb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -660, -260)
         s_alb.texture = alb_tex
         if uv_node:
             mel.connect_material_expressions(uv_node, "", s_alb, "UVs")
-        src_col = s_alb
-        src_pin = "RGB"
+        alb_node = s_alb
+        alb_pin = "RGB"
+
+        # Quixel/AAA Anti-Tiling Dual-Scale Blend + World Macro-Noise:
+        # Breaks up all visible repetition across large museum walls, floors & concrete!
+        if uv_node and mat_name in ("M_TravertinePlaster", "M_HonedLimestone", "M_BoardFormedConcrete", "M_AcousticPlaster"):
+            # Second sample at coprime 2.73x scale with swapped (V, U) + offset to destroy periodicity
+            m_u = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -1120, -480)
+            safe_set(m_u, "r", True); safe_set(m_u, "g", False); safe_set(m_u, "b", False)
+            m_v = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -1120, -400)
+            safe_set(m_v, "r", False); safe_set(m_v, "g", True); safe_set(m_v, "b", False)
+            mel.connect_material_expressions(uv_node, "", m_u, "")
+            mel.connect_material_expressions(uv_node, "", m_v, "")
+            swap_uv = mel.create_material_expression(mat, unreal.MaterialExpressionAppendVector, -960, -440)
+            mel.connect_material_expressions(m_v, "", swap_uv, "A")
+            mel.connect_material_expressions(m_u, "", swap_uv, "B")
+            scale_uv2 = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -820, -440)
+            c_sc2 = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -960, -350)
+            c_sc2.r = 0.366  # 1 / 2.73 coprime scale
+            mel.connect_material_expressions(swap_uv, "", scale_uv2, "A")
+            mel.connect_material_expressions(c_sc2, "", scale_uv2, "B")
+            off_uv2 = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -700, -440)
+            c_off = mel.create_material_expression(mat, unreal.MaterialExpressionConstant2Vector, -840, -320)
+            c_off.r = 0.37; c_off.g = 0.61
+            mel.connect_material_expressions(scale_uv2, "", off_uv2, "A")
+            mel.connect_material_expressions(c_off, "", off_uv2, "B")
+
+            s_alb2 = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -560, -460)
+            s_alb2.texture = alb_tex
+            mel.connect_material_expressions(off_uv2, "", s_alb2, "UVs")
+
+            # Smooth world-space noise mask to blend both scales organically across the entire room
+            wpos_n = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1080, -640)
+            blend_noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -840, -640)
+            safe_set(blend_noise, "scale", 0.0024)
+            safe_set(blend_noise, "levels", 3)
+            safe_set(blend_noise, "output_min", 0.15)
+            safe_set(blend_noise, "output_max", 0.85)
+            mel.connect_material_expressions(wpos_n, "", blend_noise, "Position")
+
+            alb_blend = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -420, -360)
+            mel.connect_material_expressions(s_alb, "RGB", alb_blend, "A")
+            mel.connect_material_expressions(s_alb2, "RGB", alb_blend, "B")
+            mel.connect_material_expressions(blend_noise, "", alb_blend, "Alpha")
+
+            # Subtle large-scale architectural plaster tonal modulation (0.88..1.12)
+            macro_noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -640, -640)
+            safe_set(macro_noise, "scale", 0.0011)
+            safe_set(macro_noise, "levels", 2)
+            safe_set(macro_noise, "output_min", 0.88)
+            safe_set(macro_noise, "output_max", 1.12)
+            mel.connect_material_expressions(wpos_n, "", macro_noise, "Position")
+
+            alb_mod = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -320, -400)
+            mel.connect_material_expressions(alb_blend, "", alb_mod, "A")
+            mel.connect_material_expressions(macro_noise, "", alb_mod, "B")
+            alb_node = alb_mod
+            alb_pin = ""
+
+        src_col = alb_node
+        src_pin = alb_pin
         # Architectural mineral desaturation: sleek warm-graphite museum walls, charcoal ceiling & light mineral stone floor
         if mat_name in ("M_TravertinePlaster", "M_HonedLimestone", "M_BoardFormedConcrete", "M_AcousticPlaster"):
-            desat = mel.create_material_expression(mat, unreal.MaterialExpressionDesaturation, -440, -260)
-            c_des = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -580, -340)
+            desat = mel.create_material_expression(mat, unreal.MaterialExpressionDesaturation, -220, -260)
+            c_des = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, -200)
             c_des.r = 0.88 if mat_name in ("M_TravertinePlaster", "M_AcousticPlaster") else 0.75
-            mel.connect_material_expressions(s_alb, "RGB", desat, "")
+            mel.connect_material_expressions(alb_node, alb_pin, desat, "")
             mel.connect_material_expressions(c_des, "", desat, "Fraction")
             src_col = desat
             src_pin = ""
-        mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -260, -240)
-        c_val = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -460, -80)
+        mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -80, -240)
+        c_val = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -220, -80)
         c_val.r = brightness
         mel.connect_material_expressions(src_col, src_pin, mul, "A")
         mel.connect_material_expressions(c_val, "", mul, "B")
