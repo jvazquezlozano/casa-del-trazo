@@ -176,13 +176,24 @@ export function PixelStreamingViewer({
 
     updateStatus("connecting");
 
-    // If the GPU signalling server does not respond within 6s, gracefully fall back to local WebGL
+    // If the GPU signalling server does not respond within 12s, gracefully fall back to local WebGL
+    // (unless ?stream= was explicitly forced in the URL).
+    const forceStream =
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).has("stream");
     const fallbackTimer = window.setTimeout(() => {
-      if (!connectedOnce && !cancelled) {
+      if (!connectedOnce && !cancelled && !forceStream) {
         updateStatus("fallback");
         onFallbackRef.current();
       }
-    }, 6000);
+    }, 12000);
+
+    const markConnected = () => {
+      if (cancelled) return;
+      connectedOnce = true;
+      window.clearTimeout(fallbackTimer);
+      updateStatus("connected");
+    };
 
     let ws: WebSocket;
     try {
@@ -221,10 +232,16 @@ export function PixelStreamingViewer({
         vid.defaultMuted = true;
         vid.muted = true;
         vid.play().catch(() => {});
+        markConnected();
       };
 
       pc.onicecandidate = (event) => {
-        if (event.candidate && ws.readyState === WebSocket.OPEN) {
+        // Skip empty end-of-candidates notifications (EpicRtc rejects empty candidate strings)
+        if (
+          event.candidate &&
+          event.candidate.candidate &&
+          ws.readyState === WebSocket.OPEN
+        ) {
           ws.send(
             JSON.stringify({
               type: "iceCandidate",
@@ -234,11 +251,18 @@ export function PixelStreamingViewer({
         }
       };
 
+      pc.oniceconnectionstatechange = () => {
+        if (
+          pc.iceConnectionState === "connected" ||
+          pc.iceConnectionState === "completed"
+        ) {
+          markConnected();
+        }
+      };
+
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === "connected") {
-          connectedOnce = true;
-          window.clearTimeout(fallbackTimer);
-          updateStatus("connected");
+          markConnected();
         } else if (
           pc.connectionState === "failed" ||
           pc.connectionState === "disconnected"
@@ -251,9 +275,7 @@ export function PixelStreamingViewer({
         dc.binaryType = "arraybuffer";
         dcRef.current = dc;
         dc.onopen = () => {
-          connectedOnce = true;
-          window.clearTimeout(fallbackTimer);
-          updateStatus("connected");
+          markConnected();
           // Request initial settings & quality control per Pixel Streaming 2 protocol
           dc.send(new Uint8Array([PS_OPCODE.RequestInitialSettings]).buffer);
           dc.send(new Uint8Array([PS_OPCODE.RequestQualityControl]).buffer);
@@ -306,8 +328,17 @@ export function PixelStreamingViewer({
           }
         } else if (msg.type === "offer") {
           const pc = pcRef.current ?? setupPeerConnection();
+          let offerSdp = String(msg.sdp ?? "");
+          // Firefox fails to negotiate if UE5 sends 15+ RTP header extensions (abs-capture-time);
+          // strip it matching Epic's official PeerConnectionController.ts.
+          if (navigator.userAgent.includes("Firefox")) {
+            offerSdp = offerSdp.replace(
+              /^a=extmap:\d+ http:\/\/www\.webrtc\.org\/experiments\/rtp-hdrext\/abs-capture-time\r?\n/gm,
+              ""
+            );
+          }
           await pc.setRemoteDescription(
-            new RTCSessionDescription({ type: "offer", sdp: msg.sdp })
+            new RTCSessionDescription({ type: "offer", sdp: offerSdp })
           );
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
@@ -320,8 +351,8 @@ export function PixelStreamingViewer({
         } else if (msg.type === "iceCandidate" && msg.candidate && pcRef.current) {
           await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.candidate));
         }
-      } catch {
-        // Ignore malformed signaling messages
+      } catch (err) {
+        console.warn("[PixelStreamingViewer] Signaling/WebRTC error:", err);
       }
     };
 

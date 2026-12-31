@@ -26,18 +26,20 @@ export function VirtualGallery() {
   const [contactOpen, setContactOpen] = useState(false);
 
   // Unreal Engine 5 Pixel Streaming 2 GPU server support (env NEXT_PUBLIC_PIXEL_STREAMING_URL or ?stream=ws://...)
-  const [streamUrl, setStreamUrl] = useState<string | null>(null);
-  const [usePixelStreaming, setUsePixelStreaming] = useState(false);
-  const [streamStatus, setStreamStatus] =
-    useState<StreamConnectionState>("fallback");
+  const envStreamDefault = process.env.NEXT_PUBLIC_PIXEL_STREAMING_URL || null;
+  const [streamUrl, setStreamUrl] = useState<string | null>(envStreamDefault);
+  const [usePixelStreaming, setUsePixelStreaming] = useState<boolean>(
+    Boolean(envStreamDefault)
+  );
+  const [streamStatus, setStreamStatus] = useState<StreamConnectionState>(
+    envStreamDefault ? "connecting" : "fallback"
+  );
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const queryStream = params.get("stream");
-    const envStream = process.env.NEXT_PUBLIC_PIXEL_STREAMING_URL || null;
-    const resolved = queryStream || envStream;
-    if (resolved) {
-      setStreamUrl(resolved);
+    if (queryStream) {
+      setStreamUrl(queryStream);
       setUsePixelStreaming(true);
     }
   }, []);
