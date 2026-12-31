@@ -64,15 +64,16 @@ ARTWORK_SPECS = [
 # (mat_name, tex_prefix, brightness, r_min, r_max, specular, world_uv_mode, tile_cm)
 # world_uv_mode: None (mesh UVs), "wall" ((X+Y, Z)/tile), "floor" ((X, Y)/tile)
 PBR_MATERIAL_SPECS = {
-    "Mat_Shou_Sugi_Ban": ("M_ShouSugiBan", "T_ShouSugiBan", 0.10, 0.60, 0.88, 0.30, "wall", 170.0),
-    "Mat_Board_Formed_Concrete": ("M_BoardFormedConcrete", "T_BoardConcrete", 0.90, 0.66, 0.92, 0.32, "wall", 210.0),
+    # Deep charcoal Japanese Shou Sugi Ban charred cedar with crisp 95cm grain & lateral light sheen
+    "Mat_Shou_Sugi_Ban": ("M_ShouSugiBan", "T_ShouSugiBan", 0.048, 0.50, 0.86, 0.34, "wall", 95.0),
+    # Crisp light architectural board-formed concrete pillars matching 6ab12de0.jpeg
+    "Mat_Board_Formed_Concrete": ("M_BoardFormedConcrete", "T_BoardConcrete", 1.18, 0.64, 0.90, 0.30, "wall", 125.0),
     # Architectural museum matte warm-graphite grey plaster (high-contrast luxury gallery walls!)
     "Mat_Travertine_Stucco": ("M_TravertinePlaster", "T_TravertinePlaster", 0.36, 0.76, 0.94, 0.24, "wall", 155.0),
     # Tactile brushed light mineral limestone floor catching skylight & gallery spotlights
     "Mat_Polished_Limestone_Floor": ("M_HonedLimestone", "T_HonedLimestone", 0.72, 0.38, 0.66, 0.38, "floor", 165.0),
-    "Mat_Cedar_Timber": ("M_CedarTimber", "T_CedarTimber", 0.56, 0.40, 0.68, 0.40, "floor", 190.0),
+    "Mat_Cedar_Timber": ("M_CedarTimber", "T_CedarTimber", 0.42, 0.36, 0.64, 0.42, "floor", 130.0),
     "Mat_Moss_Pebble": ("M_RiverPebbles", "T_RiverPebbles", 0.38, 0.38, 0.74, 0.45, "floor", 140.0),
-    "Mat_Sakura_Bark": ("M_SakuraBark", "T_SakuraBark", 0.44, 0.78, 0.96, 0.25, None, 100.0),
     "Mat_Wet_Gravel_Bed": ("M_WetGravelBed", "T_RiverPebbles", 0.14, 0.48, 0.82, 0.35, "floor", 130.0),
 }
 
@@ -716,6 +717,123 @@ def create_wet_mossy_granite_material():
     return mat
 
 
+def create_realistic_sakura_bark_material():
+    """Photorealistic weathered Japanese cherry bark with macro-noise variation, basal moss & crisp 2K normals."""
+    mat_path = f"{MAT_DEST}/M_SakuraBark"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
+        mat = unreal.EditorAssetLibrary.load_asset(mat_path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "M_SakuraBark", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
+        )
+    safe_set(mat, "used_with_nanite", True)
+
+    alb_tex = load_tex("T_SakuraBark_Albedo")
+    nrm_tex = load_tex("T_SakuraBark_Normal")
+    rgh_tex = load_tex("T_SakuraBark_Roughness")
+    ao_tex = load_tex("T_SakuraBark_AO")
+
+    # Macro world-space bark tonal breakup so trunk never looks uniform/CG
+    wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1180, -40)
+    noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -940, -40)
+    safe_set(noise, "scale", 0.018)
+    safe_set(noise, "levels", 4)
+    safe_set(noise, "output_min", 0.52)
+    safe_set(noise, "output_max", 1.18)
+    mel.connect_material_expressions(wpos, "", noise, "Position")
+
+    # Basal damp moss mask climbing lower trunk (< 105cm Z)
+    mask_z = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -940, 140)
+    safe_set(mask_z, "r", False); safe_set(mask_z, "g", False); safe_set(mask_z, "b", True)
+    mel.connect_material_expressions(wpos, "", mask_z, "")
+    sub_h = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, -740, 140)
+    c_hmax = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -920, 240)
+    c_hmax.r = 105.0
+    mel.connect_material_expressions(c_hmax, "", sub_h, "A")
+    mel.connect_material_expressions(mask_z, "", sub_h, "B")
+    mul_h = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -580, 140)
+    c_hinv = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -740, 250)
+    c_hinv.r = 0.011
+    mel.connect_material_expressions(sub_h, "", mul_h, "A")
+    mel.connect_material_expressions(c_hinv, "", mul_h, "B")
+    moss_height = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, -420, 140)
+    mel.connect_material_expressions(mul_h, "", moss_height, "")
+
+    moss_noise = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -260, 120)
+    mel.connect_material_expressions(moss_height, "", moss_noise, "A")
+    mel.connect_material_expressions(noise, "", moss_noise, "B")
+    moss_alpha = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, -120, 120)
+    mel.connect_material_expressions(moss_noise, "", moss_alpha, "")
+
+    # Deep weathered ash-brown Prunus serrulata bark (never smooth light beige!)
+    bark_tint = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -820, -340)
+    bark_tint.constant = unreal.LinearColor(0.24, 0.21, 0.19, 1.0)
+    if alb_tex:
+        s_alb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -1040, -320)
+        s_alb.texture = alb_tex
+        des = mel.create_material_expression(mat, unreal.MaterialExpressionDesaturation, -820, -460)
+        c_d = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -1000, -460)
+        c_d.r = 0.55
+        mel.connect_material_expressions(s_alb, "RGB", des, "")
+        mel.connect_material_expressions(c_d, "", des, "Fraction")
+        t_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -600, -320)
+        mel.connect_material_expressions(des, "", t_mul, "A")
+        mel.connect_material_expressions(bark_tint, "", t_mul, "B")
+    else:
+        t_mul = bark_tint
+
+    bark_var = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -420, -240)
+    mel.connect_material_expressions(t_mul, "", bark_var, "A")
+    mel.connect_material_expressions(noise, "", bark_var, "B")
+
+    moss_col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -420, -80)
+    moss_col.constant = unreal.LinearColor(0.055, 0.095, 0.032, 1.0)
+    col_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -80, -200)
+    mel.connect_material_expressions(bark_var, "", col_lerp, "A")
+    mel.connect_material_expressions(moss_col, "", col_lerp, "B")
+    mel.connect_material_expressions(moss_alpha, "", col_lerp, "Alpha")
+    mel.connect_material_property(col_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    c_spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -260, 260)
+    c_spec.r = 0.18
+    mel.connect_material_property(c_spec, "", unreal.MaterialProperty.MP_SPECULAR)
+
+    if rgh_tex:
+        configure_and_save_tex(rgh_tex, is_normal=False)
+        s_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -620, 320)
+        s_rgh.texture = rgh_tex
+        s_rgh.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+        c_min = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -460, 290)
+        c_min.r = 0.84
+        c_max = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -460, 360)
+        c_max.r = 0.98
+        lerp_r = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -240, 320)
+        mel.connect_material_expressions(c_min, "", lerp_r, "A")
+        mel.connect_material_expressions(c_max, "", lerp_r, "B")
+        mel.connect_material_expressions(s_rgh, "R", lerp_r, "Alpha")
+        mel.connect_material_property(lerp_r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    if nrm_tex:
+        configure_and_save_tex(nrm_tex, is_normal=True)
+        s_nrm = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -620, 480)
+        s_nrm.texture = nrm_tex
+        s_nrm.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+        mel.connect_material_property(s_nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
+
+    if ao_tex:
+        configure_and_save_tex(ao_tex, is_normal=False)
+        s_ao = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -620, 640)
+        s_ao.texture = ao_tex
+        s_ao.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+        mel.connect_material_property(s_ao, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(mat_path)
+    return mat
+
+
 def create_sakura_sss_material():
     """True Subsurface Scattering backlit cherry blossom material with per-petal vertex-color pink variation!"""
     mat_path = f"{MAT_DEST}/M_SakuraBlossom_SSS"
@@ -925,10 +1043,11 @@ def build_level():
         for src_name, (mname, tprefix, bright, rmin, rmax, spec, uv_mode, tile_cm) in PBR_MATERIAL_SPECS.items()
     }
     pbr_mats["Mat_Wet_Basalt_Flagstone"] = create_puddle_slate_material()
+    pbr_mats["Mat_Sakura_Bark"] = create_realistic_sakura_bark_material()
     moss_mat = create_lush_moss_material()
     mossy_granite_mat = create_wet_mossy_granite_material()
-    pbr_mats["Mat_Dark_Bronze"] = create_simple_pbr_mat(
-        "M_DarkBronzeFascia", (0.048, 0.036, 0.028, 1.0), rough=0.38, metal=0.68, force_rebuild=True
+    pbr_mats["Mat_Dark_Bronze"] = build_pbr_material(
+        "M_DarkBronzeFascia", "T_ShouSugiBan", 0.055, 0.28, 0.46, 0.62, "wall", 140.0
     )
     pbr_mats["Mat_Black_Anodized"] = create_simple_pbr_mat(
         "M_BlackAnodizedSteel", (0.016, 0.016, 0.018, 1.0), rough=0.32, metal=0.80, force_rebuild=True
@@ -1104,8 +1223,8 @@ def build_level():
     safe_set(fog_comp, "fog_density", 0.0010)
     safe_set(fog_comp, "enable_volumetric_fog", True)
 
-    # 5. 16 Warm 3000K Museum SpotLights + 3 Coffered Skylight RectLights + Balanced Vestibule Glow
-    # Always set LightUnits.LUMENS so intensities match real museum LED track lighting (no blowouts!).
+    # 5. 16 Warm Museum SpotLights (cast_shadows=False so Virtual Shadow Maps NEVER thrash/flicker!)
+    #    + 3 Coffered Skylight RectLights + Vestibule Fill
     for idx, _, (px, py, pz), yaw_deg, *_ in ARTWORK_SPECS:
         rad = math.radians(yaw_deg)
         nx, ny = math.sin(rad), math.cos(rad)
@@ -1116,18 +1235,19 @@ def build_level():
         sc = sp.get_component_by_class(unreal.SpotLightComponent)
         safe_set(sc, "intensity_units", unreal.LightUnits.LUMENS)
         sc.set_intensity(680.0 if idx in ("01", "15", "16") else 560.0)
+        safe_set(sc, "cast_shadows", False)
         safe_set(sc, "use_temperature", True)
         safe_set(sc, "temperature", 3450.0)
         safe_set(sc, "outer_cone_angle", 42.0)
         safe_set(sc, "inner_cone_angle", 20.0)
         safe_set(sc, "source_radius", 12.0)
 
-    for sname, loc, sw, sh, inten, temp in [
-        ("RectLight_Vestibule_WarmGlow", (0.0, -320.0, 415.0), 340.0, 520.0, 580.0, 3400.0),
-        ("RectLight_Vestibule_DoorWash", (0.0, -680.0, 410.0), 420.0, 320.0, 460.0, 3450.0),
-        ("RectLight_Skylight_Sala1", (-370.0, -1235.0, 452.0), 460.0, 220.0, 1350.0, 5200.0),
-        ("RectLight_Skylight_Sala2", (630.0, -1420.0, 488.0), 620.0, 760.0, 1900.0, 5200.0),
-        ("RectLight_Skylight_Sala3", (550.0, -2735.0, 494.0), 620.0, 660.0, 1750.0, 5200.0),
+    for sname, loc, sw, sh, inten, temp, shadows in [
+        ("RectLight_Vestibule_WarmGlow", (0.0, -320.0, 415.0), 340.0, 520.0, 580.0, 3400.0, False),
+        ("RectLight_Vestibule_DoorWash", (0.0, -680.0, 410.0), 420.0, 320.0, 460.0, 3450.0, False),
+        ("RectLight_Skylight_Sala1", (-370.0, -1235.0, 452.0), 460.0, 220.0, 1350.0, 5200.0, True),
+        ("RectLight_Skylight_Sala2", (630.0, -1420.0, 488.0), 620.0, 760.0, 1900.0, 5200.0, True),
+        ("RectLight_Skylight_Sala3", (550.0, -2735.0, 494.0), 620.0, 660.0, 1750.0, 5200.0, True),
     ]:
         rl = actor_sub.spawn_actor_from_class(
             unreal.RectLight,
@@ -1138,6 +1258,7 @@ def build_level():
         rc = rl.get_component_by_class(unreal.RectLightComponent)
         safe_set(rc, "intensity_units", unreal.LightUnits.LUMENS)
         rc.set_intensity(inten)
+        safe_set(rc, "cast_shadows", shadows)
         safe_set(rc, "source_width", sw)
         safe_set(rc, "source_height", sh)
         safe_set(rc, "use_temperature", True)
@@ -1153,27 +1274,28 @@ def build_level():
         dc = dl.get_component_by_class(unreal.SpotLightComponent)
         safe_set(dc, "intensity_units", unreal.LightUnits.LUMENS)
         dc.set_intensity(900.0)
+        safe_set(dc, "cast_shadows", False)
         safe_set(dc, "use_temperature", True)
         safe_set(dc, "temperature", 2900.0)
         safe_set(dc, "outer_cone_angle", 56.0)
 
-    # 6. Hardware Ray-Traced Lumen PostProcessVolume + Hero Camera (exact 6ab12de0.jpeg)
+    # 6. Hardware Ray-Traced Lumen PostProcessVolume (rock-steady smooth AutoExposure, zero pumping!)
     ppv = actor_sub.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 200))
     ppv.set_actor_label("PPV_Lumen_Architectural")
     safe_set(ppv, "unbound", True)
     settings = ppv.get_editor_property("settings")
     safe_set(settings, "override_auto_exposure_method", True)
-    safe_set(settings, "auto_exposure_method", unreal.AutoExposureMethod.AEM_HISTOGRAM)
+    safe_set(settings, "auto_exposure_method", unreal.AutoExposureMethod.AEM_BASIC)
     safe_set(settings, "override_auto_exposure_bias", True)
-    safe_set(settings, "auto_exposure_bias", 0.05)
+    safe_set(settings, "auto_exposure_bias", 0.0)
     safe_set(settings, "override_auto_exposure_min_brightness", True)
-    safe_set(settings, "auto_exposure_min_brightness", 0.35)
+    safe_set(settings, "auto_exposure_min_brightness", 0.60)
     safe_set(settings, "override_auto_exposure_max_brightness", True)
-    safe_set(settings, "auto_exposure_max_brightness", 2.8)
+    safe_set(settings, "auto_exposure_max_brightness", 1.75)
     safe_set(settings, "override_auto_exposure_speed_up", True)
-    safe_set(settings, "auto_exposure_speed_up", 1.5)
+    safe_set(settings, "auto_exposure_speed_up", 0.75)
     safe_set(settings, "override_auto_exposure_speed_down", True)
-    safe_set(settings, "auto_exposure_speed_down", 1.0)
+    safe_set(settings, "auto_exposure_speed_down", 0.55)
     safe_set(settings, "override_lumen_final_gather_quality", True)
     safe_set(settings, "lumen_final_gather_quality", 2.0)
     safe_set(settings, "override_lumen_reflection_quality", True)

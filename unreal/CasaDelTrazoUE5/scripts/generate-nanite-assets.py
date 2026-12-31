@@ -384,7 +384,7 @@ def build_nanite_sakura_tree(name, base_pos, lean_x_dir, seed, mat_bark, mat_pet
 
     create_organic_bark_tube(
         bm, uv_layer, col_layer, trunk_pts, trunk_rads,
-        sides=22, bark_rough=0.015, root_flutes=6, uv_v_start=0.0,
+        sides=24, bark_rough=0.024, root_flutes=7, uv_v_start=0.0,
     )
 
     # 7 surface buttress roots diving organically into the moss island & stones
@@ -403,32 +403,33 @@ def build_nanite_sakura_tree(name, base_pos, lean_x_dir, seed, mat_bark, mat_pet
         create_organic_bark_tube(bm, uv_layer, col_layer, r_pts, r_rads, sides=10, bark_rough=0.008)
 
     def grow_branch(start_pt, direction, length, radius, depth):
-        segs = 8 if depth >= 2 else (6 if depth == 1 else 5)
-        pts = [start_pt.copy()]
-        rads = [radius]
-        cur = start_pt.copy()
+        segs = 9 if depth >= 2 else (6 if depth == 1 else 5)
+        # Embed branch origin slightly inside parent limb with a flared organic branch collar
         d = direction.normalized()
+        pts = [start_pt - d * (radius * 0.65), start_pt.copy()]
+        rads = [radius * 1.42, radius * 1.12]
+        cur = start_pt.copy()
         for s in range(1, segs + 1):
             t = s / segs
             # Organic sinuous weeping cherry curve (never rigid straight sticks!)
-            d.x += rng.uniform(-0.18, 0.18) + lean_x_dir * 0.035
-            d.y += rng.uniform(-0.18, 0.18)
-            d.z += rng.uniform(-0.08, 0.10) - (0.12 * t if depth == 0 else 0.035 * t)
+            d.x += rng.uniform(-0.20, 0.20) + lean_x_dir * 0.035
+            d.y += rng.uniform(-0.20, 0.20)
+            d.z += rng.uniform(-0.08, 0.10) - (0.13 * t if depth == 0 else 0.038 * t)
             d.normalize()
             cur = cur + d * (length / segs)
             pts.append(cur.copy())
-            rads.append(max(0.006, radius * (1.0 - 0.62 * t)))
+            rads.append(max(0.005, radius * (1.0 - 0.66 * t)))
             if depth <= 1 and s >= 2:
                 twig_tips.append((cur.copy(), d.copy()))
 
-        sides = 12 if depth == 2 else (8 if depth == 1 else 5)
-        bark_r = 0.006 if depth == 2 else (0.003 if depth == 1 else 0.001)
+        sides = 14 if depth == 2 else (9 if depth == 1 else 5)
+        bark_r = 0.010 if depth == 2 else (0.004 if depth == 1 else 0.0015)
         create_organic_bark_tube(bm, uv_layer, col_layer, pts, rads, sides=sides, bark_rough=bark_r)
 
         if depth > 0:
             n_children = 4 if depth == 2 else 3
             for c_i in range(n_children):
-                idx = max(1, min(segs - 1, int((c_i + 1) * segs / (n_children + 0.5))))
+                idx = max(2, min(len(pts) - 2, int((c_i + 1) * segs / (n_children + 0.5)) + 1))
                 origin = pts[idx]
                 cdir = d.copy()
                 cdir.x += rng.uniform(-0.72, 0.72) + lean_x_dir * 0.10
