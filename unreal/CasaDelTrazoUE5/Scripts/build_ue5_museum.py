@@ -1223,12 +1223,11 @@ def build_level():
     safe_set(fog_comp, "fog_density", 0.0010)
     safe_set(fog_comp, "enable_volumetric_fog", True)
 
-    # 5. Curatorial Museum Framing Lights (RectLights with physical Barn Doors scaled to each artwork's width,
-    #    placed at the classic 32° museum angle with room-tailored color temperature & tight attenuation so
-    #    zero light leaks across walls and zero VSM flicker occurs!)
-    cube_mesh = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cube")
+    # 5. Museum-Grade Curatorial Track Lighting (Exact 30° Mounting Rule + Computed Half-Angle Beam Optics
+    #    + Strict Room Kelvin Coherence <= 200K + Twin Projectors on Wide Panoramas + 3:1 Accent Ratio!)
     cyl_mesh = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cylinder")
     track_mat = pbr_mats["Mat_Black_Anodized"]
+    rail_height = 402.0  # Ceiling track rail height (cm)
 
     for idx, _, (px, py, pz), yaw_deg, wpx, hpx in ARTWORK_SPECS:
         aspect = float(wpx) / float(hpx)
@@ -1236,60 +1235,80 @@ def build_level():
         art_w = max_dim if aspect >= 1.0 else max_dim * aspect
         art_h = max_dim / aspect if aspect >= 1.0 else max_dim
 
-        # Room-specific museum curatorial color temperature (Kelvin):
-        # Vestibule (01): 3350K | Sala I Graphite (02,06,08,10,13): 3650K neutral-crisp |
-        # Sala II Claroscuro (03,04,05,07,11,12): 3300K | Sala III Cubismo y Oro (09,14,15,16): 3050K golden
+        # Room-coherent museum CCT (<= 200K delta with room skylight; zero >=5000K in exhibition halls!):
+        # - Vestibule (01): 3500K neutral-warm
+        # - Sala I Graphite on white paper (02, 06, 08, 10, 13): 3900K crisp neutral
+        # - Sala II Claroscuro & Color (03, 04, 05, 07, 11, 12): 3500K balanced gallery neutral
+        # - Sala III Cubismo & Gold Leaf (09, 14, 15, 16): 2950K rich warm gold
         if idx in ("02", "06", "08", "10", "13"):
-            kelvin = 3650.0
+            kelvin = 3900.0
         elif idx in ("09", "14", "15", "16"):
-            kelvin = 3050.0
+            kelvin = 2950.0
         else:
-            kelvin = 3300.0
+            kelvin = 3500.0
 
         rad = math.radians(yaw_deg)
+        # Wall normal (pointing into room) and wall tangent (horizontal along artwork width)
         nx, ny = math.sin(rad), math.cos(rad)
-        # Classic 32°–35° curatorial museum offset (~152cm out from wall, 392cm ceiling track height)
-        offset_out = 162.0 if idx in ("01", "15", "16") else 148.0
-        lx, ly, lz = px + nx * offset_out, py + ny * offset_out, 392.0
-        # Aim cleanly at the optical center of the canvas (slightly below geometric center to prevent top hotspot!)
-        target_pt = unreal.Vector(px, py, pz - 8.0)
-        rot = unreal.MathLibrary.find_look_at_rotation(unreal.Vector(lx, ly, lz), target_pt)
+        tx, ty = math.cos(rad), -math.sin(rad)
 
-        # Physical RectLight Framing Projector with Barn Doors sized to the artwork's exact proportions!
-        rl_art = actor_sub.spawn_actor_from_class(unreal.RectLight, unreal.Vector(lx, ly, lz), rot)
-        rl_art.set_actor_label(f"MuseumWash_Art_{idx}")
-        rc_art = rl_art.get_component_by_class(unreal.RectLightComponent)
-        safe_set(rc_art, "intensity_units", unreal.LightUnits.LUMENS)
-        # Balanced curatorial 3:1 accent ratio (never blows out white graphite paper!)
-        base_lm = 460.0 if idx in ("01", "15", "16") else (380.0 if art_w > 155.0 else 310.0)
-        rc_art.set_intensity(base_lm)
-        safe_set(rc_art, "cast_shadows", False)
-        safe_set(rc_art, "attenuation_radius", 430.0)
-        safe_set(rc_art, "source_width", max(45.0, min(140.0, art_w * 0.58)))
-        safe_set(rc_art, "source_height", 20.0)
-        safe_set(rc_art, "barn_door_angle", 32.0 if art_w > 150.0 else 25.0)
-        safe_set(rc_art, "barn_door_length", 26.0)
-        safe_set(rc_art, "use_temperature", True)
-        safe_set(rc_art, "temperature", kelvin)
+        # Standard 30° curatorial incidence rule: rail_offset = tan(30°) * (H_rail - Z_art) = 0.577 * dZ
+        dz = rail_height - pz
+        rail_offset = 0.577 * dz
+        diag_dist = math.hypot(rail_offset, dz)
 
-        # Subtle architectural black track-light fixture cylinder on ceiling aligned with each projector
-        if cyl_mesh and track_mat:
-            fix = actor_sub.spawn_actor_from_object(
-                cyl_mesh,
-                unreal.Vector(lx, ly, 404.0),
-                unreal.Rotator(roll=0.0, pitch=rot.pitch + 90.0, yaw=rot.yaw),
-            )
-            fix.set_actor_label(f"TrackFixture_Art_{idx}")
-            fix.set_actor_scale3d(unreal.Vector(0.08, 0.08, 0.18))
-            fix.static_mesh_component.set_material(0, track_mat)
+        # Wide landscape works (>1.25 aspect, e.g. 01 & 12) use twin symmetrical rail spotlights for even coverage
+        use_twin = aspect > 1.25 and art_w >= 165.0
+        lateral_offsets = (-art_w * 0.24, art_w * 0.24) if use_twin else (0.0,)
 
-    # Ambient architectural coffered skylight fill (deliberately gentle so artworks hold a true 3:1 museum focus!)
+        # Exact UE5 SpotLight half-angle beam math: half_angle = atan(cover_radius / diag_dist)
+        # Note: UE5 InnerConeAngle & OuterConeAngle are HALF-ANGLES (full beam = 2 * value)!
+        cover_span = (art_w * 0.54 if use_twin else max(art_w, art_h)) * 0.52
+        half_inner = max(8.0, min(18.0, math.degrees(math.atan(cover_span / diag_dist))))
+        half_outer = half_inner + 6.5  # Soft honeycomb/diffuser museum edge (~29°-49° full beam)
+        per_spot_lm = 340.0 if use_twin else (480.0 if idx in ("15", "16") else 420.0)
+
+        for s_idx, lat in enumerate(lateral_offsets):
+            lx = px + nx * rail_offset + tx * lat
+            ly = py + ny * rail_offset + ty * lat
+            lz = rail_height
+            target_pt = unreal.Vector(px + tx * lat, py + ty * lat, pz - 4.0)
+            rot = unreal.MathLibrary.find_look_at_rotation(unreal.Vector(lx, ly, lz), target_pt)
+
+            suffix = f"_{s_idx}" if use_twin else ""
+            sp = actor_sub.spawn_actor_from_class(unreal.SpotLight, unreal.Vector(lx, ly, lz), rot)
+            sp.set_actor_label(f"MuseumSpot_Art_{idx}{suffix}")
+            sc = sp.get_component_by_class(unreal.SpotLightComponent)
+            safe_set(sc, "intensity_units", unreal.LightUnits.LUMENS)
+            sc.set_intensity(per_spot_lm)
+            safe_set(sc, "cast_shadows", False)
+            safe_set(sc, "attenuation_radius", diag_dist + 135.0)
+            safe_set(sc, "inner_cone_angle", half_inner)
+            safe_set(sc, "outer_cone_angle", half_outer)
+            safe_set(sc, "source_radius", 6.0)
+            safe_set(sc, "soft_source_radius", 4.0)
+            safe_set(sc, "use_temperature", True)
+            safe_set(sc, "temperature", kelvin)
+
+            # Physical matte-black museum track spotlight housing aligned at exact 30° on ceiling rail
+            if cyl_mesh and track_mat:
+                fix = actor_sub.spawn_actor_from_object(
+                    cyl_mesh,
+                    unreal.Vector(lx, ly, rail_height + 10.0),
+                    unreal.Rotator(roll=0.0, pitch=rot.pitch + 90.0, yaw=rot.yaw),
+                )
+                fix.set_actor_label(f"TrackFixture_Art_{idx}{suffix}")
+                fix.set_actor_scale3d(unreal.Vector(0.075, 0.075, 0.16))
+                fix.static_mesh_component.set_material(0, track_mat)
+
+    # Ambient room skylight/vestibule fill matched within <= 100K of each hall's artwork projectors
+    # (gentle ambient base so artworks maintain a crisp curatorial 3:1 accent ratio!)
     for sname, loc, sw, sh, inten, temp, shadows in [
-        ("RectLight_Vestibule_WarmGlow", (0.0, -320.0, 415.0), 340.0, 520.0, 420.0, 3450.0, False),
-        ("RectLight_Vestibule_DoorWash", (0.0, -680.0, 410.0), 420.0, 320.0, 320.0, 3450.0, False),
-        ("RectLight_Skylight_Sala1", (-370.0, -1235.0, 452.0), 460.0, 220.0, 720.0, 5200.0, True),
-        ("RectLight_Skylight_Sala2", (630.0, -1420.0, 488.0), 620.0, 760.0, 1020.0, 5100.0, True),
-        ("RectLight_Skylight_Sala3", (550.0, -2735.0, 494.0), 620.0, 660.0, 920.0, 4900.0, True),
+        ("RectLight_Vestibule_WarmGlow", (0.0, -320.0, 415.0), 340.0, 520.0, 360.0, 3500.0, False),
+        ("RectLight_Vestibule_DoorWash", (0.0, -680.0, 410.0), 420.0, 320.0, 260.0, 3500.0, False),
+        ("RectLight_Skylight_Sala1", (-370.0, -1235.0, 452.0), 460.0, 220.0, 580.0, 3900.0, True),
+        ("RectLight_Skylight_Sala2", (630.0, -1420.0, 488.0), 620.0, 760.0, 780.0, 3500.0, True),
+        ("RectLight_Skylight_Sala3", (550.0, -2735.0, 494.0), 620.0, 660.0, 680.0, 3000.0, True),
     ]:
         rl = actor_sub.spawn_actor_from_class(
             unreal.RectLight,
