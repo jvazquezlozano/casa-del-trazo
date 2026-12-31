@@ -21,14 +21,18 @@ interface PaintingPlacement {
 }
 
 const EYE_HEIGHT = 1.66;
-const HALL_H = 4.6;
+const HALL_H = 4.2;
 
 /**
- * Exact architectural floor plan matching 6ab12de0.jpeg:
- * - Exterior Patio: z = +9 -> 0 (walk straight through open glass pivot doors)
- * - Vestibule: z = 0 -> -8.5, x = -5.5 -> +5.5
- *   -> Artwork 01 sits directly ahead on the focal vestibule wall (z = -8.42, x = -0.8)
- * - L-Turn to the Right (+X) into the Inner Gallery Wing: x = +5.5 -> +16.5, z = -1.5 -> -32
+ * Curated 4-Chamber Architectural Museum Floor Plan (matching 6ab12de0.jpeg front entrance):
+ * - Exterior Patio: z = +11.2 -> 0 (exact 6ab12de0.jpeg facade, wet flagstones, sakura trees, 3-bay left window)
+ * - El Vestíbulo: x = -2.4 -> +2.4, z = 0 -> -8.5 (cedar slatted ceiling, Hero Artwork 01 straight ahead)
+ * - Sala I — Grafito: Left Glass Pavilion + Inner Graphite Chamber (x = -8.6 -> +0.75, z = 0 -> -16.2)
+ *   -> All 5 remaining monochrome Graphite Drawings (02, 06 visible through front window; 08, 10, 13 inside chamber)
+ * - Sala II — Claroscuro y Color: x = +1.35 -> +11.2, z = -6.5 -> -19.8 (coffered skylight louvers + freestanding baffle)
+ *   -> Chromatic transition: 05 Don Quijote, 11 Búho, 04 Caballero, 03 Forbes McDuck, 12 La jarocha, 07 A ciegas
+ * - North Concrete Portal (z = -19.8 -> -22.0) -> Sala III — Cubismo y Oro: x = +0.5 -> +10.5, z = -22.0 -> -32.5
+ *   -> Monumental skylight sanctuary: 09 Cristo, 14 Mona Lisa, 15 Carmen, 16 Ángel de oro
  */
 function buildPlacements(): PaintingPlacement[] {
   const specs: Array<{
@@ -36,32 +40,43 @@ function buildPlacements(): PaintingPlacement[] {
     rotY: number;
     normal: [number, number, number];
   }> = [
-    // 01: Focal Vestibule Wall straight ahead when crossing the glass doors!
-    { pos: [-0.8, 1.9, -8.42], rotY: 0, normal: [0, 0, 1] },
-    // 02: Vestibule Left Wall
-    { pos: [-5.42, 1.85, -4.4], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    // 03-08: Inner Gallery Wing — West Wall (x = +5.58, facing +X)
-    { pos: [5.58, 1.85, -11.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [5.58, 1.85, -15.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [5.58, 1.85, -19.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [5.58, 1.85, -23.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [5.58, 1.85, -27.5], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    { pos: [5.58, 1.85, -31.0], rotY: Math.PI / 2, normal: [1, 0, 0] },
-    // 09-14: Inner Gallery Wing — East Wall (x = +16.42, facing -X)
-    { pos: [16.42, 1.85, -5.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [16.42, 1.85, -10.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [16.42, 1.85, -15.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [16.42, 1.85, -20.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [16.42, 1.85, -25.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    { pos: [16.42, 1.85, -30.5], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
-    // 15-16: Far North Focal Wall of Inner Wing (z = -33.92)
-    { pos: [8.8, 1.92, -33.92], rotY: 0, normal: [0, 0, 1] },
-    { pos: [13.2, 1.92, -33.92], rotY: 0, normal: [0, 0, 1] },
+    // 01: Hero Focal Wall straight ahead through open glass pivot doors (Vestibule)
+    { pos: [-0.55, 1.85, -8.42], rotY: 0, normal: [0, 0, 1] },
+    // 02: Sala I — Grafito (Left Glass Pavilion West Wall — visible from patio!)
+    { pos: [-8.52, 1.82, -4.3], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    // 03: Sala II — Claroscuro y Color (Freestanding Baffle East Face)
+    { pos: [6.95, 1.82, -13.2], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    // 04: Sala II — Claroscuro y Color (East Wall Center)
+    { pos: [11.12, 1.82, -13.2], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    // 05: Sala II — Claroscuro y Color (Freestanding Baffle West Face — greets you from Graphite Portal!)
+    { pos: [6.47, 1.82, -13.2], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    // 06: Sala I — Grafito (Left Glass Pavilion North Focal Wall — visible from patio!)
+    { pos: [-4.45, 1.82, -8.42], rotY: 0, normal: [0, 0, 1] },
+    // 07: Sala II — Claroscuro y Color (West Wall North Bay — golden bridge into Sala III!)
+    { pos: [1.43, 1.82, -17.6], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    // 08: Sala I — Grafito (Inner Graphite Chamber West Wall)
+    { pos: [-8.52, 1.82, -12.4], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    // 09: Sala III — Cubismo y Oro (West Sanctuary Wall)
+    { pos: [0.58, 1.86, -27.2], rotY: Math.PI / 2, normal: [1, 0, 0] },
+    // 10: Sala I — Grafito (Inner Graphite Chamber North Focal Wall)
+    { pos: [-4.6, 1.82, -16.12], rotY: 0, normal: [0, 0, 1] },
+    // 11: Sala II — Claroscuro y Color (East Wall South Bay)
+    { pos: [11.12, 1.82, -9.0], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    // 12: Sala II — Claroscuro y Color (East Wall North Bay)
+    { pos: [11.12, 1.82, -17.4], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    // 13: Sala I — Grafito (Back Face of Double-Sided Focal Wall facing North into Graphite Chamber)
+    { pos: [-2.8, 1.82, -8.86], rotY: Math.PI, normal: [0, 0, -1] },
+    // 14: Sala III — Cubismo y Oro (East Sanctuary Wall)
+    { pos: [10.42, 1.86, -27.2], rotY: -Math.PI / 2, normal: [-1, 0, 0] },
+    // 15: Sala III — Cubismo y Oro (Monumental North Focal Wall Left — visible from front patio!)
+    { pos: [3.65, 1.92, -32.42], rotY: 0, normal: [0, 0, 1] },
+    // 16: Sala III — Cubismo y Oro (Monumental North Focal Wall Right — grand finale!)
+    { pos: [7.35, 1.92, -32.42], rotY: 0, normal: [0, 0, 1] },
   ];
 
   return ARTWORKS.map((artwork, i) => {
     const s = specs[i];
-    const dist = 2.75;
+    const dist = 2.45;
     const vx = s.pos[0] + s.normal[0] * dist;
     const vz = s.pos[2] + s.normal[2] * dist;
     const lookDx = -s.normal[0];
@@ -81,22 +96,103 @@ function buildPlacements(): PaintingPlacement[] {
 export const PLACEMENTS = buildPlacements();
 
 /**
- * Continuous architectural walkthrough spline (scroll t = 0.0 -> 1.0):
- * 0.00: Exterior patio looking straight at the glass pivot doors & Painting 01
- * 0.22: Crossing the threshold through the glass doors
- * 0.38: Standing in the vestibule facing Painting 01
- * 0.55: Turning right (+X) into the inner gallery wing
- * 1.00: Walking down the inner gallery corridor toward the far focal wall (15 & 16)
+ * Continuous architectural museum circuit (scroll t = 0.0 -> 1.0):
+ * Patio -> Vestibule (01) -> Sala I Grafito (02, 06, 08, 10, 13) -> West Concrete Portal ->
+ * Sala II Claroscuro y Color (05, 11, 04, 03, 12, 07) -> North Concrete Portal ->
+ * Sala III Cubismo y Oro (09, 14, 15 Carmen, 16 Ángel de oro)
  */
 const WALK_PATH = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0, EYE_HEIGHT, 7.6), // Exterior Patio
-  new THREE.Vector3(0, EYE_HEIGHT, 2.2), // Approaching doors
-  new THREE.Vector3(0, EYE_HEIGHT, -3.2), // Inside Vestibule facing Painting 01
-  new THREE.Vector3(4.5, EYE_HEIGHT, -5.2), // Turning right into L-corridor
-  new THREE.Vector3(11.0, EYE_HEIGHT, -6.5), // Entering Inner Wing
-  new THREE.Vector3(11.0, EYE_HEIGHT, -18.0), // Mid Inner Wing
-  new THREE.Vector3(11.0, EYE_HEIGHT, -29.8), // Far Focal Wall (Carmen & Angel de Oro)
+  new THREE.Vector3(0.0, EYE_HEIGHT, 11.2), // 0.00: Exact 6ab12de0.jpeg Patio Hero view
+  new THREE.Vector3(0.0, EYE_HEIGHT, 4.0), // Approaching open glass doors
+  new THREE.Vector3(-0.3, EYE_HEIGHT, -2.5), // Crossing threshold into Vestibule
+  new THREE.Vector3(-0.6, EYE_HEIGHT, -4.6), // Facing Hero Painting 01
+  new THREE.Vector3(-5.6, EYE_HEIGHT, -5.2), // Left Glass Pavilion (02 & 06)
+  new THREE.Vector3(-7.25, EYE_HEIGHT, -8.6), // Passing around monolithic wall into Graphite Chamber
+  new THREE.Vector3(-5.6, EYE_HEIGHT, -12.6), // Sala I — Cámara de Grafito (08, 10, 13)
+  new THREE.Vector3(-1.2, EYE_HEIGHT, -12.9), // Approaching West Concrete Portal
+  new THREE.Vector3(3.6, EYE_HEIGHT, -12.9), // Emerging into Sala II facing 05 Don Quijote
+  new THREE.Vector3(4.2, EYE_HEIGHT, -8.6), // Sweeping around south end of freestanding baffle
+  new THREE.Vector3(8.9, EYE_HEIGHT, -9.6), // Sala II East Bay (11 Búho)
+  new THREE.Vector3(8.9, EYE_HEIGHT, -13.2), // Between 03 Forbes McDuck & 04 Caballero
+  new THREE.Vector3(8.9, EYE_HEIGHT, -17.4), // Past 12 La jarocha
+  new THREE.Vector3(5.1, EYE_HEIGHT, -18.2), // Past 07 A ciegas toward North Concrete Portal
+  new THREE.Vector3(5.1, EYE_HEIGHT, -21.0), // Passing through Compressed Concrete Portal (3.55m)
+  new THREE.Vector3(5.5, EYE_HEIGHT, -25.8), // Expanding into Sala III (09 Cristo, 14 Mona Lisa)
+  new THREE.Vector3(5.5, EYE_HEIGHT, -29.0), // Finale facing 15 Carmen & 16 Ángel de oro
 ]);
+
+function createInteriorFloorShape(): THREE.Shape {
+  // Exact 4-chamber interior footprint matching gallery.glb v4
+  // Shape (sx, sy) rotated -PI/2 around X maps to Three.js world (sx, 0, -sy)
+  const s = new THREE.Shape();
+  s.moveTo(-8.62, 0.0);
+  s.lineTo(11.22, 0.0);
+  s.lineTo(11.22, 19.82);
+  s.lineTo(10.52, 19.82);
+  s.lineTo(10.52, 32.52);
+  s.lineTo(0.48, 32.52);
+  s.lineTo(0.48, 19.82);
+  s.lineTo(1.32, 19.82);
+  s.lineTo(1.32, 16.22);
+  s.lineTo(-8.62, 16.22);
+  s.closePath();
+  return s;
+}
+
+function isWalkable(x: number, z: number): boolean {
+  // 1. Exterior Patio Walkway & Foreground Terrace Apron
+  if (x >= -1.95 && x <= 1.95 && z >= 0.0 && z <= 12.6) return true;
+  if (x >= -10.5 && x <= 10.5 && z >= 11.4 && z <= 13.6) return true;
+  // 2. Open Glass Pivot Doorway Threshold
+  if (x >= -1.02 && x <= 1.02 && z >= -1.55 && z <= 0.65) return true;
+  // 3. Front Hall (Left Glass Pavilion + Vestibule + Sala II South Apron)
+  if (x >= -8.05 && x <= 10.65 && z >= -7.98 && z <= -0.55) {
+    if (x >= -2.9 && x <= -1.8 && z >= -3.05 && z <= -0.15) return false;
+    if (Math.abs(Math.abs(x) - 1.39) < 0.28 && z >= -1.48 && z <= 0.1) {
+      return false;
+    }
+    return true;
+  }
+  // 4. Open Left Passage around Monolithic Focal Wall (Front Pavilion -> Graphite Chamber)
+  if (x >= -8.05 && x <= -6.48 && z >= -9.4 && z <= -7.8) return true;
+  // 5. Sala I — Inner Graphite Chamber
+  if (x >= -8.05 && x <= 0.25 && z >= -15.65 && z <= -9.32) return true;
+  // 6. West Board-Formed Concrete Portal (Graphite Chamber -> Sala II)
+  if (x >= -0.1 && x <= 1.95 && z >= -14.55 && z <= -11.25) return true;
+  // 7. Sala II — Claroscuro y Color (with sculptural freestanding baffle collision)
+  if (x >= 1.9 && x <= 10.65 && z >= -19.25 && z <= -7.8) {
+    if (x >= 6.08 && x <= 7.34 && z >= -16.45 && z <= -9.95) return false;
+    return true;
+  }
+  // 8. North Compressed Concrete Portal (Sala II -> Sala III)
+  if (x >= 3.1 && x <= 7.1 && z >= -22.45 && z <= -19.1) return true;
+  // 9. Sala III — Cubismo y Oro Sanctuary
+  if (x >= 1.05 && x <= 9.95 && z >= -31.9 && z <= -22.4) return true;
+  return false;
+}
+
+function findNearestPathT(pos: THREE.Vector3): number {
+  const samples = 96;
+  let bestT = 0;
+  let bestDistSq = Infinity;
+  const tmp = new THREE.Vector3();
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    WALK_PATH.getPoint(t, tmp);
+    const dSq = (tmp.x - pos.x) ** 2 + (tmp.z - pos.z) ** 2;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestT = t;
+    }
+  }
+  return bestT;
+}
+
+function lerpAngle(current: number, target: number, alpha: number): number {
+  let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * alpha;
+}
 
 function createBakedWallTexture(): {
   map: THREE.CanvasTexture;
@@ -267,12 +363,13 @@ export function VirtualMuseum3D({
     onRoomRef.current = onRoomChange;
   }, [onInspectArtwork, onFocusedChange, onRoomChange]);
 
-  // "Cruzar el umbral →" walks smoothly from patio (t=0) into vestibule facing Painting 01 (t=0.36)
+  // "Cruzar el umbral →" walks smoothly from patio (t=0) into vestibule facing straight at Painting 01 (t=0.125)
   useEffect(() => {
     if (enterTrigger === 0) return;
     freeRoamRef.current = false;
     glideTargetRef.current = null;
-    targetScrollTRef.current = 0.36;
+    targetScrollTRef.current = 0.125;
+    setHoveredTitle(null);
   }, [enterTrigger]);
 
   // Return smoothly to exterior patio (t=0)
@@ -281,6 +378,7 @@ export function VirtualMuseum3D({
     freeRoamRef.current = false;
     glideTargetRef.current = null;
     targetScrollTRef.current = 0;
+    setHoveredTitle(null);
   }, [patioTrigger]);
 
   useEffect(() => {
@@ -307,7 +405,7 @@ export function VirtualMuseum3D({
     scene.fog = new THREE.FogExp2("#28201a", 0.0085);
 
     const camera = new THREE.PerspectiveCamera(
-      55,
+      52,
       container.clientWidth / container.clientHeight,
       0.1,
       100
@@ -391,8 +489,8 @@ export function VirtualMuseum3D({
     });
 
     const matBoardMat = new THREE.MeshStandardMaterial({
-      color: "#f2ede4",
-      roughness: 0.92,
+      color: "#ded6c9",
+      roughness: 0.96,
     });
 
     const glassMat = new THREE.MeshPhysicalMaterial({
@@ -403,19 +501,27 @@ export function VirtualMuseum3D({
       metalness: 0.1,
     });
 
-    // Real-time reflective interior floor spanning Vestibule + Inner Wing
-    const reflector = new Reflector(new THREE.PlaneGeometry(24, 36), {
-      clipBias: 0.003,
-      textureWidth: Math.min(1024, Math.floor(container.clientWidth)),
-      textureHeight: Math.min(1024, Math.floor(container.clientHeight)),
-      color: 0x8a7d6d,
-    });
-    reflector.rotation.x = -Math.PI / 2;
-    reflector.position.set(5.5, 0, -17.5);
-    scene.add(reflector);
+    // Group procedural architecture so a baked .glb replaces it cleanly
+    const proceduralGroup = new THREE.Group();
+    scene.add(proceduralGroup);
+
+    // Real-time planar Reflector trimmed to the EXACT interior L-footprint (FrontHall + Main Corridor)
+    // Stays active underneath the semi-translucent Cycles-baked honed limestone floor for dynamic reflections!
+    const interiorReflector = new Reflector(
+      new THREE.ShapeGeometry(createInteriorFloorShape()),
+      {
+        clipBias: 0.003,
+        textureWidth: Math.min(1024, Math.floor(container.clientWidth)),
+        textureHeight: Math.min(1024, Math.floor(container.clientHeight)),
+        color: 0x9b8c7a,
+      }
+    );
+    interiorReflector.rotation.x = -Math.PI / 2;
+    interiorReflector.position.set(0, -0.002, 0);
+    scene.add(interiorReflector);
 
     const floorOverlay = new THREE.Mesh(
-      new THREE.PlaneGeometry(24, 36),
+      new THREE.ShapeGeometry(createInteriorFloorShape()),
       new THREE.MeshStandardMaterial({
         map: createHonedStoneFloorTexture(),
         roughness: 0.26,
@@ -425,13 +531,9 @@ export function VirtualMuseum3D({
       })
     );
     floorOverlay.rotation.x = -Math.PI / 2;
-    floorOverlay.position.set(5.5, 0.004, -17.5);
+    floorOverlay.position.set(0, 0.002, 0);
     floorOverlay.receiveShadow = true;
-    scene.add(floorOverlay);
-
-    // Group procedural architecture so a baked .glb replaces it cleanly
-    const proceduralGroup = new THREE.Group();
-    scene.add(proceduralGroup);
+    proceduralGroup.add(floorOverlay);
 
     // --- EXTERIOR PATIO (z = 0 -> +12) matching 6ab12de0.jpeg ---
     const patioWalkway = new THREE.Mesh(
@@ -558,11 +660,47 @@ export function VirtualMuseum3D({
     skyBackdrop.position.set(0, 4.0, 14);
     proceduralGroup.add(skyBackdrop);
 
+    // Fake additive spotlight wash for procedural fallback (disabled once baked Cycles .glb loads)
+    const washTex = createLightWashTexture();
+    const washMat = new THREE.MeshBasicMaterial({
+      map: washTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      opacity: 0.72,
+    });
+
+    // Warm Architectural Lighting (kept balanced; dimmed automatically when Cycles-baked .glb loads)
+    const ambientLight = new THREE.AmbientLight("#f6ead8", 0.56);
+    scene.add(ambientLight);
+    const hemiLight = new THREE.HemisphereLight("#ffeed4", "#4a3f34", 0.62);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight("#ffd9a8", 1.25);
+    sunLight.position.set(1.5, 4.2, 10.0);
+    sunLight.target.position.set(0, 1.0, -8);
+    scene.add(sunLight);
+    scene.add(sunLight.target);
+
+    const lightPositions: Array<[number, number, number]> = [
+      [-5.5, 3.6, -4.5],
+      [-0.5, 3.6, -4.5],
+      [-4.5, 3.6, -12.5],
+      [3.8, 3.6, -13.5],
+      [9.0, 3.6, -13.5],
+      [5.5, 3.6, -27.5],
+    ];
+    const pointLights: THREE.PointLight[] = [];
+    lightPositions.forEach(([lx, ly, lz]) => {
+      const pt = new THREE.PointLight("#ffdfb3", 9.0, 18, 1.5);
+      pt.position.set(lx, ly, lz);
+      scene.add(pt);
+      pointLights.push(pt);
+    });
+
     // --- AUTOMATIC DRACO-ENABLED .GLB LOADER (public/models/gallery.glb or drag-and-drop) ---
     const dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath(
-      "https://www.gstatic.com/draco/versioned/decoders/1.5.7/"
-    );
+    dracoLoader.setDecoderPath("/draco/");
     const gltfLoader = new GLTFLoader();
     gltfLoader.setDRACOLoader(dracoLoader);
 
@@ -573,13 +711,58 @@ export function VirtualMuseum3D({
         (gltf) => {
           if (customModel) scene.remove(customModel);
           customModel = gltf.scene;
+          const maxAniso = renderer.capabilities.getMaxAnisotropy();
           customModel.traverse((child) => {
             if ((child as THREE.Mesh).isMesh) {
-              child.receiveShadow = true;
+              const mesh = child as THREE.Mesh;
+              mesh.receiveShadow = true;
+              const mats = Array.isArray(mesh.material)
+                ? mesh.material
+                : [mesh.material];
+              mats.forEach((mat) => {
+                if (!mat) return;
+                // Preserve exact Cycles AgX lightmaps without double tone-mapping
+                if (mat instanceof THREE.MeshBasicMaterial) {
+                  mat.toneMapped = false;
+                  if (mat.map) mat.map.anisotropy = maxAniso;
+                  const lname = mesh.name.toLowerCase();
+                  if (lname.includes("skydome")) {
+                    mat.fog = false;
+                  }
+                  // Hybrid honed limestone floor: 78% Cycles RTX baked GI + 22% live planar reflections!
+                  if (lname.includes("interior_floor") || lname.includes("floor_fronthall")) {
+                    mat.transparent = true;
+                    mat.opacity = 0.78;
+                    mat.depthWrite = true;
+                    mat.side = THREE.FrontSide;
+                    mat.needsUpdate = true;
+                  }
+                }
+                // Crisp alpha-cutout sakura cherry blossoms (no depth-sort flicker)
+                if (mat.name.toLowerCase().includes("sakura")) {
+                  mat.alphaTest = 0.28;
+                  mat.transparent = false;
+                  mat.side = THREE.DoubleSide;
+                  mat.needsUpdate = true;
+                }
+              });
             }
           });
           scene.add(customModel);
           proceduralGroup.visible = false;
+          washMat.opacity = 0;
+          washMat.visible = false;
+          scene.fog = new THREE.FogExp2("#32271e", 0.0022);
+          bloomPass.strength = 0.04;
+          bloomPass.threshold = 0.98;
+          // Calibrate real-time lights for the 16 framed paintings so mats & canvases harmonize with Cycles-baked walls
+          ambientLight.intensity = 0.34;
+          hemiLight.intensity = 0.28;
+          sunLight.intensity = 0.24;
+          scene.environmentIntensity = 0.18;
+          pointLights.forEach((pt) => {
+            pt.intensity = 1.6;
+          });
         },
         undefined,
         () => {}
@@ -603,39 +786,7 @@ export function VirtualMuseum3D({
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("drop", onDrop);
 
-    // Warm Architectural Lighting
-    scene.add(new THREE.AmbientLight("#f6ead8", 0.56));
-    scene.add(new THREE.HemisphereLight("#ffeed4", "#4a3f34", 0.62));
-
-    const sunLight = new THREE.DirectionalLight("#ffd9a8", 1.25);
-    sunLight.position.set(1.5, 4.2, 10.0);
-    sunLight.target.position.set(0, 1.0, -8);
-    scene.add(sunLight);
-    scene.add(sunLight.target);
-
-    const lightPositions: Array<[number, number, number]> = [
-      [0, 3.9, -4.5],
-      [6.0, 3.9, -4.5],
-      [11.0, 3.9, -11.0],
-      [11.0, 3.9, -19.0],
-      [11.0, 3.9, -28.0],
-    ];
-    lightPositions.forEach(([lx, ly, lz]) => {
-      const pt = new THREE.PointLight("#ffdfb3", 9.0, 18, 1.5);
-      pt.position.set(lx, ly, lz);
-      scene.add(pt);
-    });
-
     // Hang all 16 Framed Paintings
-    const washTex = createLightWashTexture();
-    const washMat = new THREE.MeshBasicMaterial({
-      map: washTex,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      opacity: 0.72,
-    });
-
     const interactiveMeshes: THREE.Object3D[] = [];
 
     PLACEMENTS.forEach((p) => {
@@ -648,8 +799,8 @@ export function VirtualMuseum3D({
         p.artwork.index === "01" ||
         p.artwork.index === "15" ||
         p.artwork.index === "16"
-          ? 2.25
-          : 1.8;
+          ? 2.15
+          : 1.72;
       let artW = maxDim;
       let artH = maxDim;
       if (aspect >= 1) artH = maxDim / aspect;
@@ -713,8 +864,8 @@ export function VirtualMuseum3D({
         new THREE.PlaneGeometry(artW, artH),
         new THREE.MeshStandardMaterial({
           map: tex,
-          roughness: 0.5,
-          metalness: 0.03,
+          roughness: 0.78,
+          metalness: 0.01,
         })
       );
       artMesh.position.z = 0.04;
@@ -732,9 +883,26 @@ export function VirtualMuseum3D({
       scene.add(group);
     });
 
-    // Camera Controls (Continuous Scroll-to-Walk + Free-Roam WASD & 360° Drag)
+    // 2 warm canopy soffit downlight lenses visible under the exterior entrance canopy
+    [-1.05, 1.05].forEach((cx) => {
+      const canopyDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(0.034, 16),
+        new THREE.MeshBasicMaterial({
+          color: "#ffdfb0",
+          toneMapped: false,
+          side: THREE.DoubleSide,
+        })
+      );
+      canopyDisc.rotation.x = Math.PI / 2;
+      canopyDisc.position.set(cx, 4.336, 1.1);
+      scene.add(canopyDisc);
+    });
+
+    // Camera Controls (Steadicam Smooth Scroll + Inertia-Damped WASD/Arrows + Wall Collisions + 360° Drag)
     let yaw = 0;
     let pitch = 0;
+    let yawVel = 0;
+    const velocity = new THREE.Vector3();
     const keys = new Set<string>();
     let isDragging = false;
     let dragDistance = 0;
@@ -747,15 +915,19 @@ export function VirtualMuseum3D({
 
     const onWheel = (e: WheelEvent) => {
       if (!activeRef.current) return;
-      freeRoamRef.current = false;
+      setHoveredTitle(null);
+      // Seamlessly resume scroll from nearest spline point if returning from WASD / free-roam!
+      if (freeRoamRef.current || targetScrollTRef.current === null) {
+        const nearestT = findNearestPathT(camera.position);
+        scrollTRef.current = nearestT;
+        targetScrollTRef.current = nearestT;
+        freeRoamRef.current = false;
+      }
       glideTargetRef.current = null;
-      const base =
-        targetScrollTRef.current !== null
-          ? targetScrollTRef.current
-          : scrollTRef.current;
+      const clampedDelta = Math.max(-180, Math.min(180, e.deltaY));
       targetScrollTRef.current = Math.max(
         0,
-        Math.min(1, base + e.deltaY * 0.00038)
+        Math.min(1, targetScrollTRef.current + clampedDelta * 0.00012)
       );
     };
 
@@ -839,26 +1011,37 @@ export function VirtualMuseum3D({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (!activeRef.current) return;
-      if (
-        [
-          "KeyW",
-          "KeyA",
-          "KeyS",
-          "KeyD",
-          "ArrowUp",
-          "ArrowDown",
-          "ArrowLeft",
-          "ArrowRight",
-        ].includes(e.code)
-      ) {
+      const navKeys = [
+        "KeyW",
+        "KeyA",
+        "KeyS",
+        "KeyD",
+        "KeyQ",
+        "KeyE",
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowLeft",
+        "ArrowRight",
+        "ShiftLeft",
+        "ShiftRight",
+      ];
+      if (navKeys.includes(e.code)) {
+        if (e.code.startsWith("Arrow")) e.preventDefault();
         keys.add(e.code);
-        freeRoamRef.current = true;
-        glideTargetRef.current = null;
-        targetScrollTRef.current = null;
+        if (!e.code.startsWith("Shift")) {
+          freeRoamRef.current = true;
+          glideTargetRef.current = null;
+          targetScrollTRef.current = null;
+          setHoveredTitle(null);
+        }
       }
     };
 
     const onKeyUp = (e: KeyboardEvent) => keys.delete(e.code);
+    const onBlur = () => {
+      keys.clear();
+      isDragging = false;
+    };
 
     const onResize = () => {
       if (!container) return;
@@ -877,6 +1060,7 @@ export function VirtualMuseum3D({
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
     window.addEventListener("resize", onResize);
 
     let rafId = 0;
@@ -889,25 +1073,31 @@ export function VirtualMuseum3D({
 
       if (activeRef.current) {
         if (!freeRoamRef.current && targetScrollTRef.current !== null) {
-          // Smooth continuous scroll-to-walk along the patio -> vestibule -> L-turn spline
+          // Steadicam frame-rate-independent smooth scroll along patio -> vestibule -> left room -> corridor
+          const smoothT = 1 - Math.exp(-5.5 * dt);
           scrollTRef.current +=
-            (targetScrollTRef.current - scrollTRef.current) *
-            Math.min(1, dt * 4.5);
+            (targetScrollTRef.current - scrollTRef.current) * smoothT;
           const t = Math.max(0, Math.min(0.999, scrollTRef.current));
           const pos = WALK_PATH.getPoint(t);
-          const lookAtPt = WALK_PATH.getPoint(Math.min(1, t + 0.05));
-          camera.position.copy(pos);
+          const lookAtPt = WALK_PATH.getPoint(Math.min(1, t + 0.045));
+
+          camera.position.lerp(pos, 1 - Math.exp(-9.0 * dt));
           const dx = lookAtPt.x - pos.x;
           const dz = lookAtPt.z - pos.z;
-          yaw = Math.atan2(-dx, -dz);
-          pitch = 0;
+          const targetYaw = Math.atan2(-dx, -dz);
+          yaw = lerpAngle(yaw, targetYaw, 1 - Math.exp(-6.8 * dt));
+          pitch += (0 - pitch) * (1 - Math.exp(-6.8 * dt));
+          velocity.multiplyScalar(Math.exp(-10 * dt));
+          yawVel = 0;
         } else if (glideTargetRef.current) {
           const target = glideTargetRef.current;
-          camera.position.lerp(target.pos, Math.min(1, dt * 3.8));
+          camera.position.lerp(target.pos, 1 - Math.exp(-4.5 * dt));
+          yaw = lerpAngle(yaw, target.yaw, 1 - Math.exp(-5.2 * dt));
+          pitch += (target.pitch - pitch) * (1 - Math.exp(-5.2 * dt));
+          velocity.set(0, 0, 0);
+          yawVel = 0;
           let diff = ((target.yaw - yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
           if (diff < -Math.PI) diff += Math.PI * 2;
-          yaw += diff * Math.min(1, dt * 4.5);
-          pitch += (target.pitch - pitch) * Math.min(1, dt * 4.5);
           if (
             camera.position.distanceTo(target.pos) < 0.04 &&
             Math.abs(diff) < 0.02
@@ -915,35 +1105,73 @@ export function VirtualMuseum3D({
             glideTargetRef.current = null;
           }
         } else {
-          const speed = 4.6;
+          // Smooth inertia-damped WASD + Arrow keys movement with architectural wall-sliding collisions
+          const isSprint = keys.has("ShiftLeft") || keys.has("ShiftRight");
+          const maxSpeed = isSprint ? 5.8 : 3.8;
           const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
           const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-          const move = new THREE.Vector3();
+          const desired = new THREE.Vector3();
 
-          if (keys.has("KeyW") || keys.has("ArrowUp")) move.add(forward);
-          if (keys.has("KeyS") || keys.has("ArrowDown")) move.sub(forward);
-          if (keys.has("KeyD") || keys.has("ArrowRight")) move.add(right);
-          if (keys.has("KeyA") || keys.has("ArrowLeft")) move.sub(right);
+          if (keys.has("KeyW") || keys.has("ArrowUp")) desired.add(forward);
+          if (keys.has("KeyS") || keys.has("ArrowDown")) desired.sub(forward);
+          if (keys.has("KeyD")) desired.add(right);
+          if (keys.has("KeyA")) desired.sub(right);
 
-          if (move.lengthSq() > 0) {
-            move.normalize().multiplyScalar(speed * dt);
-            camera.position.add(move);
-            walkTime += dt * 7.5;
-            camera.position.y = EYE_HEIGHT + Math.sin(walkTime) * 0.02;
+          if (desired.lengthSq() > 0) {
+            desired.normalize().multiplyScalar(maxSpeed);
+          }
+
+          // Smooth acceleration & deceleration inertia
+          const accel = desired.lengthSq() > 0 ? 10.5 : 8.5;
+          velocity.lerp(desired, 1 - Math.exp(-accel * dt));
+
+          // Smooth keyboard yaw rotation (ArrowLeft/ArrowRight or Q/E)
+          let targetYawVel = 0;
+          if (keys.has("ArrowLeft") || keys.has("KeyQ")) targetYawVel += 1.65;
+          if (keys.has("ArrowRight") || keys.has("KeyE")) targetYawVel -= 1.65;
+          yawVel += (targetYawVel - yawVel) * (1 - Math.exp(-11 * dt));
+          yaw += yawVel * dt;
+
+          const speedNow = velocity.length();
+          if (speedNow > 0.01) {
+            const cx = camera.position.x;
+            const cz = camera.position.z;
+            const nx = cx + velocity.x * dt;
+            const nz = cz + velocity.z * dt;
+
+            if (isWalkable(nx, nz)) {
+              camera.position.x = nx;
+              camera.position.z = nz;
+            } else if (isWalkable(nx, cz)) {
+              camera.position.x = nx;
+              velocity.z = 0;
+            } else if (isWalkable(cx, nz)) {
+              camera.position.z = nz;
+              velocity.x = 0;
+            } else {
+              velocity.multiplyScalar(0.5);
+            }
+
+            walkTime += dt * (4.5 + speedNow * 0.85);
+            const bobAmp = Math.min(0.018, speedNow * 0.0042);
+            camera.position.y = EYE_HEIGHT + Math.sin(walkTime) * bobAmp;
           } else {
             camera.position.y +=
-              (EYE_HEIGHT - camera.position.y) * Math.min(1, dt * 6);
+              (EYE_HEIGHT - camera.position.y) * (1 - Math.exp(-7 * dt));
           }
         }
 
         const isExterior = camera.position.z > 1.2;
         const room = isExterior
           ? "El patio exterior"
-          : camera.position.x < 4.5
-          ? "El vestíbulo"
-          : camera.position.z > -22
+          : camera.position.z < -20.8
+          ? "Sala III — Cubismo y Oro"
+          : camera.position.x < -2.3 ||
+            (camera.position.x < 1.0 && camera.position.z < -8.6)
           ? "Sala I — Grafito"
-          : "Sala II — Lienzo y Oro";
+          : camera.position.x < 1.6 && camera.position.z >= -8.6
+          ? "El vestíbulo"
+          : "Sala II — Claroscuro y Color";
 
         if (room !== lastRoom) {
           lastRoom = room;
@@ -967,6 +1195,7 @@ export function VirtualMuseum3D({
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("drop", onDrop);
