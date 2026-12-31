@@ -1,38 +1,45 @@
-"""Casa del Trazo — Automated Unreal Engine 5 Photorealistic Museum Builder.
+"""Casa del Trazo — Fully Self-Contained Unreal Engine 5 Photorealistic Museum Builder.
 
-Run inside Unreal Engine 5 (5.5+ / 5.6 / 5.7 / 5.9):
-    UnrealEditor-Cmd CasaDelTrazoUE5.uproject -ExecutePythonScript="Scripts/build_ue5_museum.py" -unattended -nop4
+Zero manual Fab/Megascans hunting required! Run inside Unreal Engine 5 (5.5 / 5.6 / 5.7 / 5.9):
+    ./unreal/CasaDelTrazoUE5/scripts/build-scene.sh
 
 What this builds automatically:
-1. Imports `Imports/CasaDelTrazo_MasterArch.fbx` with Nanite enabled across all 393 architectural meshes.
-2. Imports all 16 high-resolution artworks from `../../public/images/artworks/` + exterior PBR textures.
-3. Auto-binds Quixel Megascans / Fab materials found under `/Game/Megascans/` (falling back cleanly to
-   high-precision PBR materials for Hardware Ray-Traced Lumen GI, Reflections, Water & Architectural Glass).
-4. Configures exact Golden-Hour SkyAtmosphere, Directional Sun (matching 6ab12de0.jpeg raking angle),
-   Volumetric Fog, 16 museum 3000K SpotLights, 3 Coffered Skylight RectLights, 2 Canopy Downlights,
-   and an unbound Lumen Hardware Ray-Traced PostProcessVolume.
-5. Places the Hero CineCamera at the exact 6ab12de0.jpeg perspective (0, -1560cm, 164cm, FOV 47 deg)
-   and saves `/Game/Maps/L_CasaDelTrazo`.
+1. Imports `Imports/CasaDelTrazo_MasterArch.fbx` (393 beveled architectural meshes) with Nanite enabled.
+2. Imports our custom Nanite-grade 3D botanical & stonework assets:
+   - `SM_Sakura_Left_Nanite.fbx` & `SM_Sakura_Right_Nanite.fbx` (3D petal-by-petal cherry trees — zero flat cards!)
+   - `SM_Wet_Flagstones_3D.fbx` (real 3D beveled polygonal wet slate pavers)
+   - `SM_Fallen_Petals_Patio.fbx` (750 real 3D cupped fallen petals across stones & water)
+3. Imports CC0 real photogrammetry 3D scans (`rock_moss_set_01` mossy boulders + `fir_tree_01` PNW Douglas Firs)
+   and golden-hour forest HDRI (`cedar_bridge_sunset_1_2k.exr`).
+4. Imports all 2K 5-map PBR sets (`Albedo`, `Normal`, `Roughness`, `Height`, `AO`) and constructs real
+   UE5 PBR + Subsurface Scattering (`M_SakuraBlossom_SSS`) + Hardware Ray-Traced Water & Glass materials.
+5. Assembles the complete 4-chamber gallery, exact Golden-Hour sun/sky/volumetric fog, 16 warm 3000K
+   museum SpotLights, 3 Coffered Skylight RectLights, Hardware Ray-Traced Lumen PostProcessVolume,
+   and Hero CineCamera calibrated 1-to-1 with `6ab12de0.jpeg`, saving `/Game/Maps/L_CasaDelTrazo`.
 """
 
-import os
 import math
+import os
 import unreal
 
 PROJECT_DIR = unreal.Paths.project_dir()
 REPO_ROOT = os.path.abspath(os.path.join(PROJECT_DIR, "..", ".."))
-FBX_PATH = os.path.join(PROJECT_DIR, "Imports", "CasaDelTrazo_MasterArch.fbx")
+IMPORTS_DIR = os.path.join(PROJECT_DIR, "Imports")
+FBX_PATH = os.path.join(IMPORTS_DIR, "CasaDelTrazo_MasterArch.fbx")
+NANITE_DIR = os.path.join(IMPORTS_DIR, "NaniteAssets")
+CC0_DIR = os.path.join(IMPORTS_DIR, "PhotogrammetryCC0")
+UE5_TEX_DIR = os.path.join(IMPORTS_DIR, "Textures")
+HDRI_DIR = os.path.join(IMPORTS_DIR, "HDRI")
 ARTWORK_DIR = os.path.join(REPO_ROOT, "public", "images", "artworks")
-TEX_DIR = os.path.join(REPO_ROOT, "public", "textures")
 
 MAP_PATH = "/Game/Maps/L_CasaDelTrazo"
 ARCH_DEST = "/Game/Architecture"
+NANITE_DEST = "/Game/NaniteAssets"
+CC0_DEST = "/Game/PhotogrammetryCC0"
 ART_DEST = "/Game/Artworks"
 TEX_DEST = "/Game/Textures"
 MAT_DEST = "/Game/Materials"
 
-# Exact 16 artwork placements converted from meters (Blender Z-up) to UE5 centimeters!
-# Blender (X, Y, Z) -> UE5 (X*100, -Y*100, Z*100) because FBX axis_forward="-Y", axis_up="Z"
 ARTWORK_SPECS = [
     ("01", "01-raices-que-permanecen.jpg", (-55.0, -842.0, 185.0), 0.0, 1116, 846),
     ("02", "02-pensamientos-bajo-el-agua.jpg", (-852.0, -430.0, 182.0), 90.0, 393, 527),
@@ -52,26 +59,26 @@ ARTWORK_SPECS = [
     ("16", "16-angel-de-oro.jpg", (735.0, -3242.0, 192.0), 0.0, 352, 489),
 ]
 
-# Optional Fab / Quixel Megascans auto-override map (if user drops Megascans in /Game/Megascans/)
-MEGASCANS_MATERIAL_MAP = {
-    "Mat_Wet_Basalt_Flagstone": "/Game/Megascans/Surfaces/MI_WetBasaltFlagstone",
-    "Mat_Shou_Sugi_Ban": "/Game/Megascans/Surfaces/MI_ShouSugiBan",
-    "Mat_Board_Formed_Concrete": "/Game/Megascans/Surfaces/MI_BoardFormedConcrete",
-    "Mat_Travertine_Stucco": "/Game/Megascans/Surfaces/MI_TravertinePlaster",
-    "Mat_Polished_Limestone_Floor": "/Game/Megascans/Surfaces/MI_HonedLimestone",
-    "Mat_Cedar_Timber": "/Game/Megascans/Surfaces/MI_WarmCedarTimber",
-    "Mat_Moss_Pebble": "/Game/Megascans/Surfaces/MI_MossyRiverGravel",
-    "Mat_Garden_Boulder": "/Game/Megascans/Surfaces/MI_MossyBasaltRock",
+# Full 2K 5-map PBR sets generated in Imports/Textures/ -> auto-built into UE5 Materials!
+PBR_MATERIAL_SPECS = {
+    "Mat_Wet_Basalt_Flagstone": ("M_WetBasaltFlagstone", "T_WetBasaltFlagstone", 0.34, 0.08, 0.75),
+    "Mat_Shou_Sugi_Ban": ("M_ShouSugiBan", "T_ShouSugiBan", 0.22, 0.54, 0.86),
+    "Mat_Board_Formed_Concrete": ("M_BoardFormedConcrete", "T_BoardConcrete", 1.05, 0.66, 0.88),
+    "Mat_Travertine_Stucco": ("M_TravertinePlaster", "T_TravertinePlaster", 0.92, 0.72, 0.92),
+    "Mat_Polished_Limestone_Floor": ("M_HonedLimestone", "T_HonedLimestone", 0.85, 0.12, 0.28),
+    "Mat_Cedar_Timber": ("M_CedarTimber", "T_CedarTimber", 0.68, 0.36, 0.64),
+    "Mat_Moss_Pebble": ("M_RiverPebbles", "T_RiverPebbles", 0.45, 0.35, 0.70),
+    "Mat_Sakura_Bark": ("M_SakuraBark", "T_SakuraBark", 0.42, 0.74, 0.94),
 }
 
 
-def import_architecture_fbx():
-    if not os.path.exists(FBX_PATH):
-        raise FileNotFoundError(f"Missing FBX: {FBX_PATH}")
-
+def import_fbx_nanite(filepath, dest_path, combine=False):
+    if not os.path.exists(filepath):
+        unreal.log_warning(f"[CasaDelTrazo] Missing FBX: {filepath}")
+        return
     task = unreal.AssetImportTask()
-    task.filename = FBX_PATH
-    task.destination_path = ARCH_DEST
+    task.filename = filepath
+    task.destination_path = dest_path
     task.automated = True
     task.replace_existing = True
     task.save = True
@@ -81,7 +88,7 @@ def import_architecture_fbx():
     opts.import_materials = True
     opts.import_textures = False
     opts.import_as_skeletal = False
-    opts.static_mesh_import_data.combine_meshes = False
+    opts.static_mesh_import_data.combine_meshes = combine
     opts.static_mesh_import_data.auto_generate_collision = True
     opts.static_mesh_import_data.build_nanite = True
     opts.static_mesh_import_data.convert_scene = True
@@ -89,11 +96,57 @@ def import_architecture_fbx():
     task.options = opts
 
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
-    unreal.log("[CasaDelTrazo] Imported Nanite architectural meshes to /Game/Architecture")
 
 
-def import_textures():
+def import_all_assets():
+    # 1. Master architecture shell
+    import_fbx_nanite(FBX_PATH, ARCH_DEST, combine=False)
+
+    # 2. Custom Nanite 3D hero assets (Sakura trees, 3D beveled flagstones, 3D fallen petals)
+    if os.path.isdir(NANITE_DIR):
+        for fname in sorted(os.listdir(NANITE_DIR)):
+            if fname.lower().endswith(".fbx"):
+                import_fbx_nanite(os.path.join(NANITE_DIR, fname), NANITE_DEST, combine=True)
+
+    # 3. CC0 Photogrammetry 3D models (Mossy boulders + PNW Fir conifers)
+    for asset_id, gltf_name in [
+        ("rock_moss_set_01", "rock_moss_set_01_2k.gltf"),
+        ("fir_tree_01", "fir_tree_01_2k.gltf"),
+    ]:
+        gpath = os.path.join(CC0_DIR, asset_id, gltf_name)
+        if os.path.exists(gpath):
+            t = unreal.AssetImportTask()
+            t.filename = gpath
+            t.destination_path = f"{CC0_DEST}/{asset_id}"
+            t.automated = True
+            t.replace_existing = True
+            t.save = True
+            unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t])
+
+    # 4. All 2K PBR texture maps, HDRI, and 16 high-res artworks
     tasks = []
+    if os.path.isdir(UE5_TEX_DIR):
+        for fname in sorted(os.listdir(UE5_TEX_DIR)):
+            if fname.lower().endswith((".jpg", ".png", ".webp")):
+                t = unreal.AssetImportTask()
+                t.filename = os.path.join(UE5_TEX_DIR, fname)
+                t.destination_path = TEX_DEST
+                t.automated = True
+                t.replace_existing = True
+                t.save = True
+                tasks.append(t)
+
+    if os.path.isdir(HDRI_DIR):
+        for fname in sorted(os.listdir(HDRI_DIR)):
+            if fname.lower().endswith((".exr", ".hdr")):
+                t = unreal.AssetImportTask()
+                t.filename = os.path.join(HDRI_DIR, fname)
+                t.destination_path = f"{TEX_DEST}/HDRI"
+                t.automated = True
+                t.replace_existing = True
+                t.save = True
+                tasks.append(t)
+
     if os.path.isdir(ARTWORK_DIR):
         for _, fname, *_ in ARTWORK_SPECS:
             fpath = os.path.join(ARTWORK_DIR, fname)
@@ -106,75 +159,150 @@ def import_textures():
                 t.save = True
                 tasks.append(t)
 
-    if os.path.isdir(TEX_DIR):
-        for fname in os.listdir(TEX_DIR):
-            if fname.lower().endswith((".png", ".jpg", ".webp")):
-                t = unreal.AssetImportTask()
-                t.filename = os.path.join(TEX_DIR, fname)
-                t.destination_path = TEX_DEST
-                t.automated = True
-                t.replace_existing = True
-                t.save = True
-                tasks.append(t)
-
     if tasks:
         unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
-        unreal.log(f"[CasaDelTrazo] Imported {len(tasks)} artworks & PBR textures")
+        unreal.log(f"[CasaDelTrazo] Imported {len(tasks)} PBR textures, HDRIs & artworks")
 
 
-def create_raytraced_water_material():
-    asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
-    mat_path = f"{MAT_DEST}/M_ObsidianReflectingWater"
+def load_tex(name):
+    p = f"{TEX_DEST}/{name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(p):
+        return unreal.EditorAssetLibrary.load_asset(p)
+    return None
+
+
+def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.8):
+    mat_path = f"{MAT_DEST}/{mat_name}"
     if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
         return unreal.EditorAssetLibrary.load_asset(mat_path)
 
-    mat = asset_tools.create_asset("M_ObsidianReflectingWater", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew())
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        mat_name, MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
+    )
     mel = unreal.MaterialEditingLibrary
 
-    base_col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -180)
-    base_col.constant = unreal.LinearColor(0.004, 0.005, 0.005, 1.0)
-    mel.connect_material_property(base_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    alb_tex = load_tex(f"{tex_prefix}_Albedo")
+    nrm_tex = load_tex(f"{tex_prefix}_Normal")
+    rgh_tex = load_tex(f"{tex_prefix}_Roughness")
+    ao_tex = load_tex(f"{tex_prefix}_AO")
 
-    rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, -20)
-    rough.r = 0.018
-    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    if alb_tex:
+        s_alb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, -260)
+        s_alb.texture = alb_tex
+        mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -320, -240)
+        c_val = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -520, -80)
+        c_val.r = brightness
+        mel.connect_material_expressions(s_alb, "RGB", mul, "A")
+        mel.connect_material_expressions(c_val, "", mul, "B")
+        mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
-    spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 80)
-    spec.r = 0.95
-    mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+    if rgh_tex:
+        rgh_tex.set_editor_property("srgb", False)
+        s_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 80)
+        s_rgh.texture = rgh_tex
+        s_rgh.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+        lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -300, 80)
+        lerp.const_a = r_min
+        lerp.const_b = r_max
+        mel.connect_material_expressions(s_rgh, "R", lerp, "Alpha")
+        mel.connect_material_property(lerp, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    if nrm_tex:
+        nrm_tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        nrm_tex.set_editor_property("srgb", False)
+        s_nrm = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 320)
+        s_nrm.texture = nrm_tex
+        s_nrm.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+        mel.connect_material_property(s_nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
+
+    if ao_tex:
+        ao_tex.set_editor_property("srgb", False)
+        s_ao = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 540)
+        s_ao.texture = ao_tex
+        s_ao.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+        mel.connect_material_property(s_ao, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
 
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(mat_path)
     return mat
 
 
+def create_sakura_sss_material():
+    """True Subsurface Scattering backlit cherry blossom material for our 3D Nanite sakura petals!"""
+    mat_path = f"{MAT_DEST}/M_SakuraBlossom_SSS"
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
+        return unreal.EditorAssetLibrary.load_asset(mat_path)
+
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        "M_SakuraBlossom_SSS", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
+    )
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE)
+    mat.set_editor_property("two_sided", True)
+    mel = unreal.MaterialEditingLibrary
+
+    col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -360, -180)
+    col.constant = unreal.LinearColor(0.98, 0.78, 0.84, 1.0)
+    mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    sss = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -360, 40)
+    sss.constant = unreal.LinearColor(1.0, 0.68, 0.76, 1.0)
+    mel.connect_material_property(sss, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+
+    rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, 220)
+    rgh.r = 0.42
+    mel.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(mat_path)
+    return mat
+
+
+def create_raytraced_water_material():
+    mat_path = f"{MAT_DEST}/M_ObsidianReflectingWater"
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
+        return unreal.EditorAssetLibrary.load_asset(mat_path)
+
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        "M_ObsidianReflectingWater", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
+    )
+    mel = unreal.MaterialEditingLibrary
+    base_col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -180)
+    base_col.constant = unreal.LinearColor(0.004, 0.005, 0.005, 1.0)
+    mel.connect_material_property(base_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, -20)
+    rough.r = 0.015
+    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 80)
+    spec.r = 0.96
+    mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(mat_path)
+    return mat
+
+
 def create_raytraced_glass_material():
-    asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
     mat_path = f"{MAT_DEST}/M_ArchitecturalGlassRT"
     if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
         return unreal.EditorAssetLibrary.load_asset(mat_path)
 
-    mat = asset_tools.create_asset("M_ArchitecturalGlassRT", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew())
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        "M_ArchitecturalGlassRT", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
+    )
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     mat.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     mel = unreal.MaterialEditingLibrary
-
     base_col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -180)
-    base_col.constant = unreal.LinearColor(0.85, 0.82, 0.78, 1.0)
+    base_col.constant = unreal.LinearColor(0.86, 0.83, 0.80, 1.0)
     mel.connect_material_property(base_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
-
     rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, -20)
-    rough.r = 0.025
+    rough.r = 0.02
     mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-
     opacity = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 100)
     opacity.r = 0.16
     mel.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
-
     ior = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 200)
-    ior.r = 1.52
+    ior.r = 1.54
     mel.connect_material_property(ior, "", unreal.MaterialProperty.MP_REFRACTION)
-
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(mat_path)
     return mat
@@ -183,42 +311,92 @@ def create_raytraced_glass_material():
 def build_level():
     level_sub = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     actor_sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-
     level_sub.new_level(MAP_PATH)
 
+    # Build all self-contained 2K PBR + SSS + Ray-Traced materials!
+    pbr_mats = {
+        src_name: build_pbr_material(mname, tprefix, bright, rmin, rmax)
+        for src_name, (mname, tprefix, bright, rmin, rmax) in PBR_MATERIAL_SPECS.items()
+    }
+    sakura_sss_mat = create_sakura_sss_material()
     water_mat = create_raytraced_water_material()
     glass_mat = create_raytraced_glass_material()
 
-    # 1. Spawn all imported Nanite architectural meshes at world origin
-    assets = unreal.EditorAssetLibrary.list_assets(ARCH_DEST, recursive=True)
-    spawned = 0
-    for asset_path in assets:
+    # 1. Spawn architectural shell (skipping old flat walkways, procedural boulders & low-poly card sakuras!)
+    skip_prefixes = ("Patio_Walkway_", "Boulder_", "Sakura_Left", "Sakura_Right")
+    for asset_path in unreal.EditorAssetLibrary.list_assets(ARCH_DEST, recursive=True):
         asset = unreal.EditorAssetLibrary.load_asset(asset_path)
         if not isinstance(asset, unreal.StaticMesh):
             continue
-        mesh_name = asset.get_name()
+        mname = asset.get_name()
+        if any(mname.startswith(p) for p in skip_prefixes):
+            continue
         actor = actor_sub.spawn_actor_from_object(asset, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
-        actor.set_actor_label(mesh_name)
+        actor.set_actor_label(mname)
         smc = actor.static_mesh_component
-
-        # Apply Ray-Traced Water / Glass / Megascans overrides automatically
-        lname = mesh_name.lower()
+        lname = mname.lower()
         if "water_upper" in lname or "water_lower" in lname:
             smc.set_material(0, water_mat)
         elif "glass_" in lname:
             smc.set_material(0, glass_mat)
         else:
-            for slot_idx in range(smc.get_num_materials()):
-                cur_mat = smc.get_material(slot_idx)
-                if cur_mat and cur_mat.get_name() in MEGASCANS_MATERIAL_MAP:
-                    ms_path = MEGASCANS_MATERIAL_MAP[cur_mat.get_name()]
-                    if unreal.EditorAssetLibrary.does_asset_exist(ms_path):
-                        smc.set_material(slot_idx, unreal.EditorAssetLibrary.load_asset(ms_path))
-        spawned += 1
+            for s_i in range(smc.get_num_materials()):
+                cm = smc.get_material(s_i)
+                if cm and cm.get_name() in pbr_mats:
+                    smc.set_material(s_i, pbr_mats[cm.get_name()])
 
-    unreal.log(f"[CasaDelTrazo] Spawned {spawned} Nanite architectural actors")
+    # 2. Spawn our custom Nanite 3D Hero Assets (3D petal-by-petal Sakura trees, 3D beveled flagstones, 3D fallen petals!)
+    for asset_path in unreal.EditorAssetLibrary.list_assets(NANITE_DEST, recursive=True):
+        asset = unreal.EditorAssetLibrary.load_asset(asset_path)
+        if not isinstance(asset, unreal.StaticMesh):
+            continue
+        mname = asset.get_name()
+        actor = actor_sub.spawn_actor_from_object(asset, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
+        actor.set_actor_label(mname)
+        smc = actor.static_mesh_component
+        if "Sakura_" in mname:
+            if smc.get_num_materials() >= 1:
+                smc.set_material(0, pbr_mats["Mat_Sakura_Bark"])
+            if smc.get_num_materials() >= 2:
+                smc.set_material(1, sakura_sss_mat)
+        elif "Flagstones" in mname:
+            smc.set_material(0, pbr_mats["Mat_Wet_Basalt_Flagstone"])
+        elif "Petals" in mname:
+            smc.set_material(0, sakura_sss_mat)
 
-    # 2. Golden-Hour Physical Sun + SkyAtmosphere + SkyLight + Volumetric Fog (matching 6ab12de0.jpeg!)
+    # 3. Spawn CC0 laser-scanned mossy boulders & PNW Douglas Firs behind roofline!
+    rock_meshes = [
+        unreal.EditorAssetLibrary.load_asset(p)
+        for p in unreal.EditorAssetLibrary.list_assets(f"{CC0_DEST}/rock_moss_set_01", recursive=True)
+        if isinstance(unreal.EditorAssetLibrary.load_asset(p), unreal.StaticMesh)
+    ]
+    if rock_meshes:
+        for i, (rx, ry, rz, rsc, rrot) in enumerate([
+            (-665, 465, -5, 0.95, 22), (-745, 520, -6, 0.85, 108),
+            (-920, 485, -4, 1.05, 185), (-610, 355, -7, 0.72, 270),
+            (665, 465, -5, 0.95, 132), (745, 520, -6, 0.88, 40),
+            (915, 480, -4, 1.05, 290), (605, 345, -7, 0.74, 206),
+        ]):
+            a = actor_sub.spawn_actor_from_object(rock_meshes[i % len(rock_meshes)], unreal.Vector(rx, ry, rz), unreal.Rotator(0, rrot, 0))
+            a.set_actor_scale3d(unreal.Vector(rsc, rsc, rsc * 0.85))
+            a.set_actor_label(f"CC0_MossyBoulder_{i}")
+
+    fir_meshes = [
+        unreal.EditorAssetLibrary.load_asset(p)
+        for p in unreal.EditorAssetLibrary.list_assets(f"{CC0_DEST}/fir_tree_01", recursive=True)
+        if isinstance(unreal.EditorAssetLibrary.load_asset(p), unreal.StaticMesh)
+    ]
+    if fir_meshes:
+        for f_i, (fx, fy, fz, fsc, frot) in enumerate([
+            (-1650, -1400, -40, 1.25, 28), (-1250, -2200, -40, 1.35, 120),
+            (-850, -2800, -40, 1.20, 228), (850, -2600, -40, 1.25, 68),
+            (1250, -2000, -40, 1.40, 195), (1650, -1400, -40, 1.30, 298),
+        ]):
+            a = actor_sub.spawn_actor_from_object(fir_meshes[0], unreal.Vector(fx, fy, fz), unreal.Rotator(0, frot, 0))
+            a.set_actor_scale3d(unreal.Vector(fsc, fsc, fsc))
+            a.set_actor_label(f"CC0_PNW_Fir_{f_i}")
+
+    # 4. Golden-Hour Physical Sun + SkyAtmosphere + Real-Time SkyLight + Volumetric Fog
     sun = actor_sub.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 600), unreal.Rotator(-15.5, -42.0, 0.0))
     sun.set_actor_label("Sun_GoldenHour")
     sun_comp = sun.get_component_by_class(unreal.DirectionalLightComponent)
@@ -229,8 +407,7 @@ def build_level():
     sun_comp.set_editor_property("temperature", 4400.0)
     sun_comp.set_editor_property("source_angle", 1.1)
 
-    sky_atmo = actor_sub.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0))
-    sky_atmo.set_actor_label("SkyAtmosphere_GoldenHour")
+    actor_sub.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0)).set_actor_label("SkyAtmosphere_GoldenHour")
 
     sky_light = actor_sub.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 800))
     sky_light.set_actor_label("SkyLight_RealTime")
@@ -243,14 +420,11 @@ def build_level():
     fog_comp = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
     fog_comp.set_editor_property("fog_density", 0.004)
     fog_comp.set_editor_property("enable_volumetric_fog", True)
-    fog_comp.set_editor_property("volumetric_fog_scattering_distribution", 0.65)
 
-    # 3. 16 Warm 3000K Museum SpotLights + 3 Coffered Skylight RectLights + 2 Canopy Downlights
+    # 5. 16 Warm 3000K Museum SpotLights + 3 Coffered Skylight RectLights + 2 Canopy Downlights
     for idx, _, (px, py, pz), yaw_deg, *_ in ARTWORK_SPECS:
         rad = math.radians(yaw_deg)
-        nx = math.sin(rad)
-        ny = math.cos(rad)
-        lx, ly, lz = px + nx * 115.0, py + ny * 115.0, 405.0
+        lx, ly, lz = px + math.sin(rad) * 115.0, py + math.cos(rad) * 115.0, 405.0
         rot = unreal.MathLibrary.find_look_at_rotation(unreal.Vector(lx, ly, lz), unreal.Vector(px, py, pz + 10.0))
         sp = actor_sub.spawn_actor_from_class(unreal.SpotLight, unreal.Vector(lx, ly, lz), rot)
         sp.set_actor_label(f"Spot_Art_{idx}")
@@ -284,7 +458,7 @@ def build_level():
         dc.set_editor_property("use_temperature", True)
         dc.set_editor_property("temperature", 2900.0)
 
-    # 4. Unbound Hardware Ray-Traced Lumen PostProcessVolume
+    # 6. Hardware Ray-Traced Lumen PostProcessVolume + Hero Camera (exact 6ab12de0.jpeg)
     ppv = actor_sub.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 200))
     ppv.set_actor_label("PPV_Lumen_Architectural")
     ppv.set_editor_property("unbound", True)
@@ -301,28 +475,25 @@ def build_level():
     settings.set_editor_property("bloom_intensity", 0.25)
     ppv.set_editor_property("settings", settings)
 
-    # 5. Exact 6ab12de0.jpeg Hero CineCamera + PlayerStart
     hero_cam = actor_sub.spawn_actor_from_class(
         unreal.CineCameraActor,
-        unreal.Vector(0.0, 1560.0, 164.0),
+        unreal.Vector(0.0, 1480.0, 164.0),
         unreal.Rotator(1.8, -90.0, 0.0),
     )
     hero_cam.set_actor_label("Cam_Hero_6ab12de0")
-    cam_comp = hero_cam.get_cine_camera_component()
-    cam_comp.set_editor_property("current_focal_length", 28.0)
+    hero_cam.get_cine_camera_component().set_editor_property("current_focal_length", 26.5)
 
     start = actor_sub.spawn_actor_from_class(
         unreal.PlayerStart,
-        unreal.Vector(0.0, 1560.0, 100.0),
+        unreal.Vector(0.0, 1480.0, 100.0),
         unreal.Rotator(0.0, -90.0, 0.0),
     )
     start.set_actor_label("PlayerStart_PatioHero")
 
     level_sub.save_current_level()
-    unreal.log(f"[CasaDelTrazo] Successfully built and saved {MAP_PATH}!")
+    unreal.log(f"[CasaDelTrazo] Successfully built self-contained Nanite/Lumen level: {MAP_PATH}!")
 
 
 if __name__ == "__main__":
-    import_architecture_fbx()
-    import_textures()
+    import_all_assets()
     build_level()

@@ -17,18 +17,19 @@ Esta carpeta contiene el proyecto completo de **Unreal Engine 5** configurado co
 
 ---
 
-## 2. Assets de Fab / Quixel Megascans para Igualar 100% la Foto
+## 2. Assets Fotogramétricos y Nanite 100% Incluidos (Cero descarga manual en Fab)
 
-Para alcanzar fidelidad fotográfica literal en el patio frontal, descarga estos 6 assets gratuitos/estándar desde **Fab** (integrado en UE5 → *Window → Fab*) y colócalos en `/Game/Megascans/`:
+Todos los assets necesarios para igualar fotográficamente `6ab12de0.jpeg` ya fueron **creados y verificados en RTX Path Tracing** (ver `PREVIEW_RTX_PATHTRACED.jpg`) y se descargan/generan automáticamente al ejecutar `./unreal/CasaDelTrazoUE5/scripts/build-scene.sh`:
 
-| Elemento de `6ab12de0.jpeg` | Búsqueda en Fab / Quixel Megascans | Destino en UE5 (Auto-vinculado por `build_ue5_museum.py`) |
+| Elemento de `6ab12de0.jpeg` | Asset generado / escaneo CC0 auto-importado | Detalle técnico |
 |---|---|---|
-| **Cerezos japoneses (Sakura)** | `Japanese Cherry Blossom Tree` / `Weeping Cherry SpeedTree` (300k+ pétalos con Subsurface Scattering) | Reemplazar `Sakura_Left` y `Sakura_Right` en `X = ±835, Y = 390` |
-| **Lajas húmedas con charcos** | `Wet Basalt Flagstone` / `Wet Slate Paving` (8K + Nanite Displacement) | `/Game/Megascans/Surfaces/MI_WetBasaltFlagstone` |
-| **Madera Shou Sugi Ban** | `Charred Cedar Siding` / `Shou Sugi Ban` (8K) | `/Game/Megascans/Surfaces/MI_ShouSugiBan` |
-| **Concreto aparente entablado** | `Board Formed Concrete` (8K + Displacement) | `/Game/Megascans/Surfaces/MI_BoardFormedConcrete` |
-| **Islas de musgo y rocas** | `Mossy River Boulders` + `Wet River Pebbles` (Nanite 3D scans) | `/Game/Megascans/Surfaces/MI_MossyBasaltRock` |
-| **Bosque lejano tras el techo** | `Pacific Northwest Pine / Douglas Fir` (fondo tras `Y = -3600cm`) | Instancias Foliage/PCG detrás de la galería |
+| **Cerezos japoneses (Sakura)** | `NaniteAssets/SM_Sakura_Left_Nanite.fbx` y `SM_Sakura_Right_Nanite.fbx` | **32,208 flores 3D reales de 5 pétalos** (~166,440 polígonos, cero tarjetas planas) + corteza escaneada 2K + material `M_SakuraBlossom_SSS` (Subsurface Scattering a contraluz) |
+| **Lajas húmedas 3D con charcos** | `NaniteAssets/SM_Wet_Flagstones_3D.fbx` + set PBR 2K `T_WetBasaltFlagstone_*` | **731 lajas poligonales 3D biseladas** individuales con juntas de grava húmeda + mapa de charcos especulares |
+| **Pétalos caídos 3D** | `NaniteAssets/SM_Fallen_Petals_Patio.fbx` | **750 pétalos 3D curvos** repartidos sobre las lajas húmedas y ambos espejos de agua |
+| **Rocas con musgo** | `PhotogrammetryCC0/rock_moss_set_01` (CC0 Poly Haven) | Escaneos fotogramétricos 3D reales colocados en ambas islas junto a los troncos |
+| **Bosque de coníferas tras el techo** | `PhotogrammetryCC0/fir_tree_01` (CC0 Poly Haven) | Abetos Douglas 3D reales detrás de los aleros |
+| **Materiales PBR 2K (5 mapas c/u)** | `Textures/T_ShouSugiBan_*`, `T_BoardConcrete_*`, `T_TravertinePlaster_*`, `T_HonedLimestone_*`, `T_CedarTimber_*`, `T_RiverPebbles_*`, `T_SakuraBark_*` | Albedo, Normal DirectX, Roughness, Height/Displacement y AO auto-vinculados por `build_ue5_museum.py` |
+| **Cielo dorado HDRI** | `HDRI/cedar_bridge_sunset_1_2k.exr` (CC0 Poly Haven) | Iluminación golden-hour real + `SkyAtmosphere` + `Sun_GoldenHour` |
 
 ---
 

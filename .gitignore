@@ -40,3 +40,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Large downloaded CC0 photogrammetry scans & UE5 build caches (auto-fetched via scripts/fetch-assets.py)
+unreal/CasaDelTrazoUE5/Imports/PhotogrammetryCC0/
+unreal/CasaDelTrazoUE5/Imports/HDRI/
+unreal/CasaDelTrazoUE5/Imports/Textures/
+unreal/CasaDelTrazoUE5/Saved/
+unreal/CasaDelTrazoUE5/Intermediate/
+unreal/CasaDelTrazoUE5/DerivedDataCache/
+unreal/CasaDelTrazoUE5/PackagedLinux/
