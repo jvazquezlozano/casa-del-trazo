@@ -367,63 +367,62 @@ def build_nanite_sakura_tree(name, base_pos, lean_x_dir, seed, mat_bark, mat_pet
     twig_tips = []
 
     bx, by, bz = base_pos
-    # Smooth 18-segment gnarled main trunk with flared buttress roots gripping the mossy island
+    # Smooth 20-segment gnarled main trunk tapering seamlessly into the upper main leader (no flat top cut!)
     trunk_pts = []
     trunk_rads = []
-    n_trunk = 18
+    n_trunk = 20
     for i in range(n_trunk):
         t = i / (n_trunk - 1)
-        curve_x = lean_x_dir * (0.42 * (t ** 1.35)) + 0.045 * math.sin(t * 5.2 + seed)
-        curve_y = 0.22 * (t ** 1.2) + 0.035 * math.cos(t * 4.6 + seed * 0.5)
-        z = bz - 0.18 + t * 3.18
+        curve_x = lean_x_dir * (0.55 * (t ** 1.45)) + 0.055 * math.sin(t * 4.8 + seed)
+        curve_y = 0.24 * (t ** 1.25) + 0.040 * math.cos(t * 4.2 + seed * 0.5)
+        z = bz - 0.28 + t * 3.85
         trunk_pts.append(Vector((bx + curve_x, by + curve_y, z)))
-        # Natural basal flare -> solid furrowed trunk -> graceful crown taper
-        flare = 0.17 * ((1.0 - min(1.0, t * 3.6)) ** 2.2)
-        rad = 0.23 * (1.0 - 0.42 * t) + flare
-        trunk_rads.append(rad)
+        # Natural gentle basal flare tapering smoothly all the way into the crown leader
+        flare = 0.13 * ((1.0 - min(1.0, t * 4.5)) ** 2.4)
+        rad = 0.22 * ((1.0 - 0.78 * t) ** 1.05) + flare
+        trunk_rads.append(max(0.042, rad))
 
     create_organic_bark_tube(
         bm, uv_layer, col_layer, trunk_pts, trunk_rads,
-        sides=24, bark_rough=0.024, root_flutes=7, uv_v_start=0.0,
+        sides=24, bark_rough=0.018, root_flutes=5, uv_v_start=0.0,
     )
 
-    # 7 surface buttress roots diving organically into the moss island & stones
-    for r_i in range(7):
-        ang = r_i * (2.0 * math.pi / 7.0) + rng.uniform(-0.22, 0.22)
+    # 4 low, subtle, asymmetric roots mostly nestled into the gravel/moss (no spider-leg octopus roots!)
+    for r_i in range(4):
+        ang = r_i * (2.0 * math.pi / 4.0) + rng.uniform(-0.45, 0.45)
         rdir = Vector((math.cos(ang), math.sin(ang), 0.0)).normalized()
         r_pts = []
         r_rads = []
-        for k in range(7):
-            u = k / 6.0
-            dist = 0.10 + u * rng.uniform(0.75, 1.15)
-            z_r = bz + 0.26 * ((1.0 - u) ** 1.7) - 0.14 * u
-            sway = Vector((-rdir.y, rdir.x, 0.0)) * (0.06 * math.sin(u * 4.2 + r_i))
+        for k in range(6):
+            u = k / 5.0
+            dist = 0.08 + u * rng.uniform(0.42, 0.68)
+            z_r = bz + 0.10 * ((1.0 - u) ** 2.0) - 0.20 * u
+            sway = Vector((-rdir.y, rdir.x, 0.0)) * (0.04 * math.sin(u * 3.8 + r_i))
             r_pts.append(Vector((bx, by, 0.0)) + rdir * dist + sway + Vector((0.0, 0.0, z_r)))
-            r_rads.append(max(0.018, 0.115 * ((1.0 - u) ** 1.25)))
+            r_rads.append(max(0.016, 0.085 * ((1.0 - u) ** 1.35)))
         create_organic_bark_tube(bm, uv_layer, col_layer, r_pts, r_rads, sides=10, bark_rough=0.008)
 
     def grow_branch(start_pt, direction, length, radius, depth):
         segs = 9 if depth >= 2 else (6 if depth == 1 else 5)
-        # Embed branch origin slightly inside parent limb with a flared organic branch collar
         d = direction.normalized()
-        pts = [start_pt - d * (radius * 0.65), start_pt.copy()]
-        rads = [radius * 1.42, radius * 1.12]
+        # Start smoothly inside parent axis with organic ascending collar
+        pts = [start_pt - d * (radius * 0.9), start_pt.copy()]
+        rads = [radius * 1.25, radius * 1.02]
         cur = start_pt.copy()
         for s in range(1, segs + 1):
             t = s / segs
-            # Organic sinuous weeping cherry curve (never rigid straight sticks!)
-            d.x += rng.uniform(-0.20, 0.20) + lean_x_dir * 0.035
-            d.y += rng.uniform(-0.20, 0.20)
-            d.z += rng.uniform(-0.08, 0.10) - (0.13 * t if depth == 0 else 0.038 * t)
+            d.x += rng.uniform(-0.19, 0.19) + lean_x_dir * 0.035
+            d.y += rng.uniform(-0.19, 0.19)
+            d.z += rng.uniform(-0.07, 0.11) - (0.12 * t if depth == 0 else 0.035 * t)
             d.normalize()
             cur = cur + d * (length / segs)
             pts.append(cur.copy())
-            rads.append(max(0.005, radius * (1.0 - 0.66 * t)))
+            rads.append(max(0.005, radius * (1.0 - 0.68 * t)))
             if depth <= 1 and s >= 2:
                 twig_tips.append((cur.copy(), d.copy()))
 
         sides = 14 if depth == 2 else (9 if depth == 1 else 5)
-        bark_r = 0.010 if depth == 2 else (0.004 if depth == 1 else 0.0015)
+        bark_r = 0.009 if depth == 2 else (0.004 if depth == 1 else 0.0015)
         create_organic_bark_tube(bm, uv_layer, col_layer, pts, rads, sides=sides, bark_rough=bark_r)
 
         if depth > 0:
@@ -432,21 +431,21 @@ def build_nanite_sakura_tree(name, base_pos, lean_x_dir, seed, mat_bark, mat_pet
                 idx = max(2, min(len(pts) - 2, int((c_i + 1) * segs / (n_children + 0.5)) + 1))
                 origin = pts[idx]
                 cdir = d.copy()
-                cdir.x += rng.uniform(-0.72, 0.72) + lean_x_dir * 0.10
-                cdir.y += rng.uniform(-0.72, 0.72)
-                cdir.z += rng.uniform(-0.06, 0.46) if depth == 2 else rng.uniform(-0.35, 0.34)
-                grow_branch(origin, cdir, length * rng.uniform(0.55, 0.78), rads[idx] * 0.68, depth - 1)
+                cdir.x += rng.uniform(-0.68, 0.68) + lean_x_dir * 0.10
+                cdir.y += rng.uniform(-0.68, 0.68)
+                cdir.z += rng.uniform(-0.05, 0.44) if depth == 2 else rng.uniform(-0.34, 0.34)
+                grow_branch(origin, cdir, length * rng.uniform(0.55, 0.78), rads[idx] * 0.66, depth - 1)
 
     major_limbs = [
-        # Graceful spreading weeping cherry crown matching 6ab12de0.jpeg
-        (trunk_pts[10], Vector((lean_x_dir * 0.88, 0.24, 0.34)), 2.75, 0.095),
-        (trunk_pts[12], Vector((lean_x_dir * 0.84, -0.26, 0.46)), 3.05, 0.092),
-        (trunk_pts[14], Vector((lean_x_dir * 0.68, 0.14, 0.66)), 3.10, 0.088),
-        (trunk_pts[16], Vector((lean_x_dir * 0.30, 0.42, 0.82)), 2.90, 0.082),
-        (trunk_pts[17], Vector((lean_x_dir * 0.04, -0.45, 0.86)), 2.85, 0.080),
-        (trunk_pts[13], Vector((-lean_x_dir * 0.68, -0.20, 0.56)), 2.70, 0.084),
-        (trunk_pts[15], Vector((-lean_x_dir * 0.52, 0.42, 0.58)), 2.60, 0.078),
-        (trunk_pts[11], Vector((lean_x_dir * 0.55, -0.58, 0.36)), 2.40, 0.075),
+        # Graceful ascending Y-fork boughs (natural 35°-55° crotches, zero T-shaped sticks!)
+        (trunk_pts[10], Vector((lean_x_dir * 0.78, 0.22, 0.58)), 2.85, 0.088),
+        (trunk_pts[12], Vector((lean_x_dir * 0.72, -0.24, 0.66)), 3.05, 0.084),
+        (trunk_pts[13], Vector((-lean_x_dir * 0.56, -0.22, 0.74)), 2.75, 0.078),
+        (trunk_pts[15], Vector((lean_x_dir * 0.58, 0.18, 0.78)), 2.95, 0.074),
+        (trunk_pts[16], Vector((-lean_x_dir * 0.44, 0.36, 0.78)), 2.65, 0.068),
+        (trunk_pts[17], Vector((lean_x_dir * 0.26, 0.38, 0.88)), 2.75, 0.062),
+        (trunk_pts[18], Vector((lean_x_dir * 0.06, -0.38, 0.90)), 2.60, 0.054),
+        (trunk_pts[19], Vector((lean_x_dir * 0.22, 0.08, 0.94)), 2.25, 0.044),
     ]
     for origin, ldir, llen, lrad in major_limbs:
         grow_branch(origin, ldir, llen, lrad, depth=2)

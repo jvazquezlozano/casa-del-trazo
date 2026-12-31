@@ -716,7 +716,7 @@ def create_puddle_slate_material():
 
 
 def create_lush_moss_material():
-    """Organic Japanese garden emerald moss blended with dark wet river gravel around sakura islands."""
+    """Real 4K photogrammetry river pebbles blended with real 4K mossy_rock (zero artificial flat green spray!)."""
     mat_path = f"{MAT_DEST}/M_LushGardenMoss"
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
@@ -726,54 +726,69 @@ def create_lush_moss_material():
         mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
             "M_LushGardenMoss", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
         )
+    safe_set(mat, "used_with_nanite", True)
 
     peb_alb = load_tex("T_RiverPebbles_Albedo")
     peb_nrm = load_tex("T_RiverPebbles_Normal")
-    safe_set(mat, "used_with_nanite", True)
+    moss_alb = load_tex("T_MossyRock_Albedo")
+    moss_nrm = load_tex("T_MossyRock_Normal")
+    uv_node = build_world_uv_node(mat, mel, "floor", 145.0)
 
-    wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -960, -20)
-    noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -720, -20)
-    safe_set(noise, "scale", 0.014)
+    wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1080, -20)
+    noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -840, -20)
+    safe_set(noise, "scale", 0.011)
     safe_set(noise, "levels", 4)
     safe_set(noise, "output_min", 0.0)
     safe_set(noise, "output_max", 1.0)
     mel.connect_material_expressions(wpos, "", noise, "Position")
 
-    moss_col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -660, -260)
-    moss_col.constant = unreal.LinearColor(0.055, 0.105, 0.028, 1.0)
-
+    # Real 4K wet dark river gravel around perimeter
     if peb_alb:
-        s_peb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -880, -180)
+        configure_and_save_tex(peb_alb, is_normal=False, is_albedo=True)
+        s_peb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -880, -220)
         s_peb.texture = peb_alb
-        peb_dark = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -640, -150)
-        c_pd = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -860, -80)
-        c_pd.constant = unreal.LinearColor(0.24, 0.25, 0.26, 1.0)
+        mel.connect_material_expressions(uv_node, "", s_peb, "UVs")
+        peb_dark = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -600, -220)
+        c_pd = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -840, -100)
+        c_pd.constant = unreal.LinearColor(0.32, 0.33, 0.34, 1.0)
         mel.connect_material_expressions(s_peb, "RGB", peb_dark, "A")
         mel.connect_material_expressions(c_pd, "", peb_dark, "B")
     else:
-        peb_dark = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -660, -140)
-        peb_dark.constant = unreal.LinearColor(0.14, 0.14, 0.15, 1.0)
+        peb_dark = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -600, -220)
+        peb_dark.constant = unreal.LinearColor(0.16, 0.16, 0.17, 1.0)
 
-    col_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -320, -180)
+    # Real 4K laser-scanned mossy_rock texture (natural lichen/moss, never flat green paint!)
+    if moss_alb:
+        configure_and_save_tex(moss_alb, is_normal=False, is_albedo=True)
+        s_moss = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -880, -400)
+        s_moss.texture = moss_alb
+        mel.connect_material_expressions(uv_node, "", s_moss, "UVs")
+        moss_col = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -600, -380)
+        c_mc = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -840, -300)
+        c_mc.constant = unreal.LinearColor(0.38, 0.44, 0.34, 1.0)
+        mel.connect_material_expressions(s_moss, "RGB", moss_col, "A")
+        mel.connect_material_expressions(c_mc, "", moss_col, "B")
+    else:
+        moss_col = peb_dark
+
+    col_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -280, -240)
     mel.connect_material_expressions(peb_dark, "", col_lerp, "A")
     mel.connect_material_expressions(moss_col, "", col_lerp, "B")
     mel.connect_material_expressions(noise, "", col_lerp, "Alpha")
     mel.connect_material_property(col_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
-    rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -320, 40)
-    rgh.r = 0.84
+    rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -280, 40)
+    rgh.r = 0.80
     mel.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
-    spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -320, 120)
-    spec.r = 0.28
+    spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -280, 120)
+    spec.r = 0.30
     mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
 
-    if peb_nrm:
-        configure_and_save_tex(peb_nrm, is_normal=True)
-        s_n = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -580, 220)
-        s_n.texture = peb_nrm
-        s_n.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
-        mel.connect_material_property(s_n, "RGB", unreal.MaterialProperty.MP_NORMAL)
+    nrm_choice = moss_nrm or peb_nrm
+    if nrm_choice:
+        n_out = wire_detail_normal(mat, mel, nrm_choice, uv_node, detail_scale=3.5, detail_weight=0.28, base_strength=1.0)
+        mel.connect_material_property(n_out, "", unreal.MaterialProperty.MP_NORMAL)
 
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(mat_path)
@@ -874,7 +889,7 @@ def create_wet_mossy_granite_material():
 
 
 def create_realistic_sakura_bark_material():
-    """Photorealistic weathered Japanese cherry bark with macro-noise variation, basal moss & crisp 2K normals."""
+    """Pure 4K laser-scanned Japanese Zelkova/Cherry bark with organic macro variation (zero artificial green paint!)."""
     mat_path = f"{MAT_DEST}/M_SakuraBark"
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
@@ -891,82 +906,52 @@ def create_realistic_sakura_bark_material():
     rgh_tex = load_tex("T_SakuraBark_Roughness")
     ao_tex = load_tex("T_SakuraBark_AO")
 
-    # Macro world-space bark tonal breakup so trunk never looks uniform/CG
-    wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1180, -40)
-    noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -940, -40)
-    safe_set(noise, "scale", 0.018)
+    # Subtle world-space tonal breakup so bark reads naturally without uniform repetition
+    wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1100, -40)
+    noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -860, -40)
+    safe_set(noise, "scale", 0.015)
     safe_set(noise, "levels", 4)
-    safe_set(noise, "output_min", 0.52)
-    safe_set(noise, "output_max", 1.18)
+    safe_set(noise, "output_min", 0.72)
+    safe_set(noise, "output_max", 1.15)
     mel.connect_material_expressions(wpos, "", noise, "Position")
 
-    # Basal damp moss mask climbing lower trunk (< 105cm Z)
-    mask_z = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -940, 140)
-    safe_set(mask_z, "r", False); safe_set(mask_z, "g", False); safe_set(mask_z, "b", True)
-    mel.connect_material_expressions(wpos, "", mask_z, "")
-    sub_h = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, -740, 140)
-    c_hmax = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -920, 240)
-    c_hmax.r = 105.0
-    mel.connect_material_expressions(c_hmax, "", sub_h, "A")
-    mel.connect_material_expressions(mask_z, "", sub_h, "B")
-    mul_h = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -580, 140)
-    c_hinv = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -740, 250)
-    c_hinv.r = 0.011
-    mel.connect_material_expressions(sub_h, "", mul_h, "A")
-    mel.connect_material_expressions(c_hinv, "", mul_h, "B")
-    moss_height = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, -420, 140)
-    mel.connect_material_expressions(mul_h, "", moss_height, "")
-
-    moss_noise = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -260, 120)
-    mel.connect_material_expressions(moss_height, "", moss_noise, "A")
-    mel.connect_material_expressions(noise, "", moss_noise, "B")
-    moss_alpha = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, -120, 120)
-    mel.connect_material_expressions(moss_noise, "", moss_alpha, "")
-
-    # Deep weathered ash-brown Prunus serrulata bark (never smooth light beige!)
-    bark_tint = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -820, -340)
-    bark_tint.constant = unreal.LinearColor(0.24, 0.21, 0.19, 1.0)
+    # Authentic weathered ash-grey/brown Japanese cherry bark (pure 4K scan, zero green spray-paint!)
+    bark_tint = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -760, -280)
+    bark_tint.constant = unreal.LinearColor(0.56, 0.52, 0.49, 1.0)
     if alb_tex:
         configure_and_save_tex(alb_tex, is_normal=False, is_albedo=True)
-        s_alb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -1040, -320)
+        s_alb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -1000, -300)
         s_alb.texture = alb_tex
-        des = mel.create_material_expression(mat, unreal.MaterialExpressionDesaturation, -820, -460)
-        c_d = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -1000, -460)
-        c_d.r = 0.55
+        des = mel.create_material_expression(mat, unreal.MaterialExpressionDesaturation, -780, -420)
+        c_d = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -960, -420)
+        c_d.r = 0.28
         mel.connect_material_expressions(s_alb, "RGB", des, "")
         mel.connect_material_expressions(c_d, "", des, "Fraction")
-        t_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -600, -320)
+        t_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -560, -300)
         mel.connect_material_expressions(des, "", t_mul, "A")
         mel.connect_material_expressions(bark_tint, "", t_mul, "B")
     else:
         t_mul = bark_tint
 
-    bark_var = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -420, -240)
+    bark_var = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, -220)
     mel.connect_material_expressions(t_mul, "", bark_var, "A")
     mel.connect_material_expressions(noise, "", bark_var, "B")
+    mel.connect_material_property(bark_var, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
-    moss_col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -420, -80)
-    moss_col.constant = unreal.LinearColor(0.055, 0.095, 0.032, 1.0)
-    col_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -80, -200)
-    mel.connect_material_expressions(bark_var, "", col_lerp, "A")
-    mel.connect_material_expressions(moss_col, "", col_lerp, "B")
-    mel.connect_material_expressions(moss_alpha, "", col_lerp, "Alpha")
-    mel.connect_material_property(col_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
-
-    c_spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -260, 260)
-    c_spec.r = 0.18
+    c_spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -260, 220)
+    c_spec.r = 0.20
     mel.connect_material_property(c_spec, "", unreal.MaterialProperty.MP_SPECULAR)
 
     if rgh_tex:
         configure_and_save_tex(rgh_tex, is_normal=False)
-        s_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -620, 320)
+        s_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -620, 300)
         s_rgh.texture = rgh_tex
         s_rgh.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
-        c_min = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -460, 290)
-        c_min.r = 0.84
-        c_max = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -460, 360)
-        c_max.r = 0.98
-        lerp_r = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -240, 320)
+        c_min = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -460, 270)
+        c_min.r = 0.80
+        c_max = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -460, 340)
+        c_max.r = 0.96
+        lerp_r = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -240, 300)
         mel.connect_material_expressions(c_min, "", lerp_r, "A")
         mel.connect_material_expressions(c_max, "", lerp_r, "B")
         mel.connect_material_expressions(s_rgh, "R", lerp_r, "Alpha")
@@ -1352,7 +1337,7 @@ def build_level():
     )
     sun.set_actor_label("Sun_GoldenHour")
     sun_comp = sun.get_component_by_class(unreal.DirectionalLightComponent)
-    sun_comp.set_intensity(4.6)
+    sun_comp.set_intensity(6.2)
     sun_comp.set_light_color(unreal.LinearColor(1.0, 0.96, 0.92, 1.0))
     safe_set(sun_comp, "atmosphere_sun_light", True)
     safe_set(sun_comp, "use_temperature", True)
@@ -1369,7 +1354,7 @@ def build_level():
     sky_light.set_actor_label("SkyLight_RealTime")
     sl_comp = sky_light.get_component_by_class(unreal.SkyLightComponent)
     safe_set(sl_comp, "real_time_capture", True)
-    sl_comp.set_intensity(1.4)
+    sl_comp.set_intensity(1.85)
 
     fog = actor_sub.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 100))
     fog.set_actor_label("ExponentialHeightFog_GoldenHaze")
