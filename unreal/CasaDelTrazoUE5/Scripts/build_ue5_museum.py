@@ -62,15 +62,14 @@ ARTWORK_SPECS = [
 # Full 2K 5-map PBR sets generated in Imports/Textures/ -> auto-built into UE5 Materials!
 # (mat_name, tex_prefix, brightness, r_min, r_max, specular)
 PBR_MATERIAL_SPECS = {
-    "Mat_Wet_Basalt_Flagstone": ("M_WetBasaltFlagstone", "T_WetBasaltFlagstone", 0.16, 0.04, 0.42, 0.88),
-    "Mat_Shou_Sugi_Ban": ("M_ShouSugiBan", "T_ShouSugiBan", 0.14, 0.46, 0.82, 0.45),
-    "Mat_Board_Formed_Concrete": ("M_BoardFormedConcrete", "T_BoardConcrete", 0.62, 0.58, 0.86, 0.40),
-    "Mat_Travertine_Stucco": ("M_TravertinePlaster", "T_TravertinePlaster", 0.78, 0.68, 0.90, 0.35),
-    "Mat_Polished_Limestone_Floor": ("M_HonedLimestone", "T_HonedLimestone", 0.72, 0.08, 0.24, 0.65),
-    "Mat_Cedar_Timber": ("M_CedarTimber", "T_CedarTimber", 0.58, 0.34, 0.62, 0.50),
-    "Mat_Moss_Pebble": ("M_RiverPebbles", "T_RiverPebbles", 0.22, 0.20, 0.62, 0.62),
-    "Mat_Sakura_Bark": ("M_SakuraBark", "T_SakuraBark", 0.28, 0.72, 0.94, 0.35),
-    "Mat_Wet_Gravel_Bed": ("M_WetGravelBed", "T_RiverPebbles", 0.07, 0.12, 0.52, 0.72),
+    "Mat_Shou_Sugi_Ban": ("M_ShouSugiBan", "T_ShouSugiBan", 0.085, 0.62, 0.88, 0.30),
+    "Mat_Board_Formed_Concrete": ("M_BoardFormedConcrete", "T_BoardConcrete", 0.92, 0.68, 0.92, 0.32),
+    "Mat_Travertine_Stucco": ("M_TravertinePlaster", "T_TravertinePlaster", 0.82, 0.72, 0.92, 0.30),
+    "Mat_Polished_Limestone_Floor": ("M_HonedLimestone", "T_HonedLimestone", 0.74, 0.14, 0.32, 0.55),
+    "Mat_Cedar_Timber": ("M_CedarTimber", "T_CedarTimber", 0.54, 0.42, 0.68, 0.42),
+    "Mat_Moss_Pebble": ("M_RiverPebbles", "T_RiverPebbles", 0.38, 0.38, 0.74, 0.45),
+    "Mat_Sakura_Bark": ("M_SakuraBark", "T_SakuraBark", 0.44, 0.78, 0.96, 0.25),
+    "Mat_Wet_Gravel_Bed": ("M_WetGravelBed", "T_RiverPebbles", 0.14, 0.48, 0.82, 0.35),
 }
 
 
@@ -175,6 +174,19 @@ def create_fir_twig_opaque_material():
 
 
 def import_all_assets():
+    # Always re-import upgraded custom FBX hero assets if the FBX on disk is newer than its .uasset
+    if os.path.isdir(NANITE_DIR):
+        content_nanite_dir = os.path.join(PROJECT_DIR, "Content", "NaniteAssets")
+        for fname in sorted(os.listdir(NANITE_DIR)):
+            if not fname.lower().endswith(".fbx"):
+                continue
+            fbx_file = os.path.join(NANITE_DIR, fname)
+            stem = os.path.splitext(fname)[0]
+            uasset_file = os.path.join(content_nanite_dir, f"{stem}.uasset")
+            if (not os.path.exists(uasset_file)) or (os.path.getmtime(fbx_file) > os.path.getmtime(uasset_file)):
+                unreal.log(f"[CasaDelTrazo] Re-importing updated hero FBX: {fname}")
+                import_fbx_nanite(fbx_file, NANITE_DEST, combine=True, build_nanite=("Flagstones" in stem))
+
     # Skip re-importing bulk assets if Content/Architecture and Content/Artworks are already populated
     if (
         len(unreal.EditorAssetLibrary.list_assets(ARCH_DEST, recursive=True)) > 50
@@ -327,8 +339,306 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
     return mat
 
 
+def create_puddle_slate_material():
+    """Realistic hand-split matte grey slate with organic World-Space rain puddles & per-stone variation."""
+    mat_path = f"{MAT_DEST}/M_WetBasaltFlagstone"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
+        mat = unreal.EditorAssetLibrary.load_asset(mat_path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "M_WetBasaltFlagstone", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
+        )
+
+    alb_tex = load_tex("T_WetBasaltFlagstone_Albedo")
+    nrm_tex = load_tex("T_WetBasaltFlagstone_Normal")
+    rgh_tex = load_tex("T_WetBasaltFlagstone_Roughness")
+    ao_tex = load_tex("T_WetBasaltFlagstone_AO")
+
+    # 1. World-space organic rain puddle mask (~35% glossy puddles, ~65% matte natural cleft slate!)
+    wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1100, -40)
+    noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -860, -40)
+    safe_set(noise, "scale", 0.0052)
+    safe_set(noise, "levels", 4)
+    safe_set(noise, "turbulence", False)
+    safe_set(noise, "output_min", 0.0)
+    safe_set(noise, "output_max", 1.0)
+    mel.connect_material_expressions(wpos, "", noise, "Position")
+
+    sub_p = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, -660, -40)
+    c_thresh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -820, 80)
+    c_thresh.r = 0.51
+    mel.connect_material_expressions(noise, "", sub_p, "A")
+    mel.connect_material_expressions(c_thresh, "", sub_p, "B")
+
+    mul_p = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, -40)
+    c_sharp = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -660, 100)
+    c_sharp.r = 4.6
+    mel.connect_material_expressions(sub_p, "", mul_p, "A")
+    mel.connect_material_expressions(c_sharp, "", mul_p, "B")
+
+    puddle_mask = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, -340, -40)
+    mel.connect_material_expressions(mul_p, "", puddle_mask, "")
+
+    # 2. Cool natural Pacific Northwest grey slate albedo * per-stone VertexColor, darkened inside rain puddles
+    vcol = mel.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -860, -420)
+    cool_tint = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -860, -280)
+    cool_tint.constant = unreal.LinearColor(0.25, 0.26, 0.28, 1.0)
+
+    if alb_tex:
+        s_alb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -1080, -340)
+        s_alb.texture = alb_tex
+        # Desaturate texture slightly so stone reads cool natural slate instead of warm brown
+        desat = mel.create_material_expression(mat, unreal.MaterialExpressionDesaturation, -860, -560)
+        c_des = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -1040, -520)
+        c_des.r = 0.65
+        mel.connect_material_expressions(s_alb, "RGB", desat, "")
+        mel.connect_material_expressions(c_des, "", desat, "Fraction")
+        mul_t = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -640, -360)
+        mel.connect_material_expressions(desat, "", mul_t, "A")
+        mel.connect_material_expressions(cool_tint, "", mul_t, "B")
+    else:
+        mul_t = cool_tint
+
+    dry_alb = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -480, -360)
+    mel.connect_material_expressions(mul_t, "", dry_alb, "A")
+    mel.connect_material_expressions(vcol, "RGB", dry_alb, "B")
+
+    wet_alb = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -320, -260)
+    c_wet_dark = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -480, -200)
+    c_wet_dark.r = 0.50
+    mel.connect_material_expressions(dry_alb, "", wet_alb, "A")
+    mel.connect_material_expressions(c_wet_dark, "", wet_alb, "B")
+
+    alb_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -140, -300)
+    mel.connect_material_expressions(dry_alb, "", alb_lerp, "A")
+    mel.connect_material_expressions(wet_alb, "", alb_lerp, "B")
+    mel.connect_material_expressions(puddle_mask, "", alb_lerp, "Alpha")
+    mel.connect_material_property(alb_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    # 3. Roughness: MATTE natural slate (0.66..0.90) on dry stone -> glossy 0.045 ONLY inside rain puddles!
+    c_dry_min = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -760, 200)
+    c_dry_min.r = 0.66
+    c_dry_max = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -760, 270)
+    c_dry_max.r = 0.90
+    if rgh_tex:
+        safe_set(rgh_tex, "srgb", False)
+        s_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -980, 220)
+        s_rgh.texture = rgh_tex
+        s_rgh.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+        dry_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -520, 220)
+        mel.connect_material_expressions(c_dry_min, "", dry_rgh, "A")
+        mel.connect_material_expressions(c_dry_max, "", dry_rgh, "B")
+        mel.connect_material_expressions(s_rgh, "R", dry_rgh, "Alpha")
+    else:
+        dry_rgh = c_dry_max
+
+    c_wet_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, 290)
+    c_wet_rgh.r = 0.045
+    rgh_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -140, 220)
+    mel.connect_material_expressions(dry_rgh, "", rgh_lerp, "A")
+    mel.connect_material_expressions(c_wet_rgh, "", rgh_lerp, "B")
+    mel.connect_material_expressions(puddle_mask, "", rgh_lerp, "Alpha")
+    mel.connect_material_property(rgh_lerp, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    # 4. Specular: subtle matte stone (0.34) -> realistic water film specular (0.70) in puddles
+    c_spec_d = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, 120)
+    c_spec_d.r = 0.34
+    c_spec_w = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, 170)
+    c_spec_w.r = 0.70
+    spec_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -140, 120)
+    mel.connect_material_expressions(c_spec_d, "", spec_lerp, "A")
+    mel.connect_material_expressions(c_spec_w, "", spec_lerp, "B")
+    mel.connect_material_expressions(puddle_mask, "", spec_lerp, "Alpha")
+    mel.connect_material_property(spec_lerp, "", unreal.MaterialProperty.MP_SPECULAR)
+
+    # 5. Normal: crisp 2K cleft stone on dry areas, flattened smoothly to water surface inside puddles
+    if nrm_tex:
+        safe_set(nrm_tex, "compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        safe_set(nrm_tex, "srgb", False)
+        s_nrm = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -700, 420)
+        s_nrm.texture = nrm_tex
+        s_nrm.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+        flat_n = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -500, 520)
+        flat_n.constant = unreal.LinearColor(0.0, 0.0, 1.0, 1.0)
+        p_flat = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -340, 480)
+        c_pf = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -500, 620)
+        c_pf.r = 0.82
+        mel.connect_material_expressions(puddle_mask, "", p_flat, "A")
+        mel.connect_material_expressions(c_pf, "", p_flat, "B")
+        nrm_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -140, 420)
+        mel.connect_material_expressions(s_nrm, "RGB", nrm_lerp, "A")
+        mel.connect_material_expressions(flat_n, "", nrm_lerp, "B")
+        mel.connect_material_expressions(p_flat, "", nrm_lerp, "Alpha")
+        mel.connect_material_property(nrm_lerp, "", unreal.MaterialProperty.MP_NORMAL)
+
+    if ao_tex:
+        safe_set(ao_tex, "srgb", False)
+        s_ao = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -520, 700)
+        s_ao.texture = ao_tex
+        s_ao.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+        mel.connect_material_property(s_ao, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(mat_path)
+    return mat
+
+
+def create_lush_moss_material():
+    """Organic Japanese garden emerald moss blended with dark wet river gravel around sakura islands."""
+    mat_path = f"{MAT_DEST}/M_LushGardenMoss"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
+        mat = unreal.EditorAssetLibrary.load_asset(mat_path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "M_LushGardenMoss", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
+        )
+
+    peb_alb = load_tex("T_RiverPebbles_Albedo")
+    peb_nrm = load_tex("T_RiverPebbles_Normal")
+
+    wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -960, -20)
+    noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -720, -20)
+    safe_set(noise, "scale", 0.014)
+    safe_set(noise, "levels", 4)
+    safe_set(noise, "output_min", 0.0)
+    safe_set(noise, "output_max", 1.0)
+    mel.connect_material_expressions(wpos, "", noise, "Position")
+
+    moss_col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -660, -260)
+    moss_col.constant = unreal.LinearColor(0.055, 0.105, 0.028, 1.0)
+
+    if peb_alb:
+        s_peb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -880, -180)
+        s_peb.texture = peb_alb
+        peb_dark = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -640, -150)
+        c_pd = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -860, -80)
+        c_pd.constant = unreal.LinearColor(0.24, 0.25, 0.26, 1.0)
+        mel.connect_material_expressions(s_peb, "RGB", peb_dark, "A")
+        mel.connect_material_expressions(c_pd, "", peb_dark, "B")
+    else:
+        peb_dark = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -660, -140)
+        peb_dark.constant = unreal.LinearColor(0.14, 0.14, 0.15, 1.0)
+
+    col_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -320, -180)
+    mel.connect_material_expressions(peb_dark, "", col_lerp, "A")
+    mel.connect_material_expressions(moss_col, "", col_lerp, "B")
+    mel.connect_material_expressions(noise, "", col_lerp, "Alpha")
+    mel.connect_material_property(col_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -320, 40)
+    rgh.r = 0.84
+    mel.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -320, 120)
+    spec.r = 0.28
+    mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+
+    if peb_nrm:
+        safe_set(peb_nrm, "compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        safe_set(peb_nrm, "srgb", False)
+        s_n = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -580, 220)
+        s_n.texture = peb_nrm
+        s_n.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+        mel.connect_material_property(s_n, "RGB", unreal.MaterialProperty.MP_NORMAL)
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(mat_path)
+    return mat
+
+
+def create_wet_mossy_granite_material():
+    """Cool wet grey Pacific Northwest granite with lush green moss on upward-facing boulder surfaces."""
+    mat_path = f"{MAT_DEST}/M_WetMossyGranite"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
+        mat = unreal.EditorAssetLibrary.load_asset(mat_path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "M_WetMossyGranite", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
+        )
+
+    rock_alb, rock_nrm, rock_rgh = None, None, None
+    for p in unreal.EditorAssetLibrary.list_assets(f"{CC0_DEST}/rock_moss_set_01", recursive=True):
+        lp = p.lower()
+        if "diff" in lp:
+            rock_alb = unreal.EditorAssetLibrary.load_asset(p)
+        elif "nor" in lp:
+            rock_nrm = unreal.EditorAssetLibrary.load_asset(p)
+        elif "rough" in lp:
+            rock_rgh = unreal.EditorAssetLibrary.load_asset(p)
+
+    # Upward-facing world-normal mask for moss blanket on top of boulders
+    vn = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -960, 120)
+    mask_z = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -760, 120)
+    safe_set(mask_z, "r", False)
+    safe_set(mask_z, "g", False)
+    safe_set(mask_z, "b", True)
+    mel.connect_material_expressions(vn, "", mask_z, "")
+
+    sub_m = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, -580, 120)
+    c_mt = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -740, 220)
+    c_mt.r = 0.52
+    mel.connect_material_expressions(mask_z, "", sub_m, "A")
+    mel.connect_material_expressions(c_mt, "", sub_m, "B")
+
+    mul_m = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -420, 120)
+    c_ms = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -580, 240)
+    c_ms.r = 3.2
+    mel.connect_material_expressions(sub_m, "", mul_m, "A")
+    mel.connect_material_expressions(c_ms, "", mul_m, "B")
+
+    moss_mask = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, -260, 120)
+    mel.connect_material_expressions(mul_m, "", moss_mask, "")
+
+    granite_tint = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -740, -180)
+    granite_tint.constant = unreal.LinearColor(0.24, 0.25, 0.27, 1.0)
+    if rock_alb:
+        s_ra = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -980, -260)
+        s_ra.texture = rock_alb
+        des = mel.create_material_expression(mat, unreal.MaterialExpressionDesaturation, -740, -320)
+        c_d = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -920, -340)
+        c_d.r = 0.72
+        mel.connect_material_expressions(s_ra, "RGB", des, "")
+        mel.connect_material_expressions(c_d, "", des, "Fraction")
+        rock_base = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -520, -240)
+        mel.connect_material_expressions(des, "", rock_base, "A")
+        mel.connect_material_expressions(granite_tint, "", rock_base, "B")
+    else:
+        rock_base = granite_tint
+
+    moss_top = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -520, -100)
+    moss_top.constant = unreal.LinearColor(0.055, 0.115, 0.032, 1.0)
+
+    col_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -140, -180)
+    mel.connect_material_expressions(rock_base, "", col_lerp, "A")
+    mel.connect_material_expressions(moss_top, "", col_lerp, "B")
+    mel.connect_material_expressions(moss_mask, "", col_lerp, "Alpha")
+    mel.connect_material_property(col_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -180, 20)
+    rgh.r = 0.78
+    mel.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    if rock_nrm:
+        safe_set(rock_nrm, "compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        safe_set(rock_nrm, "srgb", False)
+        s_rn = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -520, 340)
+        s_rn.texture = rock_nrm
+        s_rn.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+        mel.connect_material_property(s_rn, "RGB", unreal.MaterialProperty.MP_NORMAL)
+
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(mat_path)
+    return mat
+
+
 def create_sakura_sss_material():
-    """True Subsurface Scattering backlit cherry blossom material for our 3D Nanite sakura petals!"""
+    """True Subsurface Scattering backlit cherry blossom material with per-petal vertex-color pink variation!"""
     mat_path = f"{MAT_DEST}/M_SakuraBlossom_SSS"
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
@@ -341,17 +651,25 @@ def create_sakura_sss_material():
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE)
     mat.set_editor_property("two_sided", True)
 
-    col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -360, -180)
-    col.constant = unreal.LinearColor(0.98, 0.84, 0.88, 1.0)
-    mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    vcol = mel.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -580, -240)
+    col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -580, -80)
+    col.constant = unreal.LinearColor(0.99, 0.80, 0.86, 1.0)
+    mul_c = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -320, -180)
+    mel.connect_material_expressions(vcol, "RGB", mul_c, "A")
+    mel.connect_material_expressions(col, "", mul_c, "B")
+    mel.connect_material_property(mul_c, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
     sss = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -360, 40)
-    sss.constant = unreal.LinearColor(1.0, 0.72, 0.80, 1.0)
+    sss.constant = unreal.LinearColor(1.0, 0.66, 0.77, 1.0)
     mel.connect_material_property(sss, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
 
-    rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, 220)
-    rgh.r = 0.45
+    rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, 200)
+    rgh.r = 0.56
     mel.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, 280)
+    spec.r = 0.24
+    mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
 
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(mat_path)
@@ -359,6 +677,7 @@ def create_sakura_sss_material():
 
 
 def create_raytraced_water_material():
+    """True UE 5.9 SingleLayerWater pond shader: translucent depth over river pebbles + sky/sakura Fresnel ripples!"""
     mat_path = f"{MAT_DEST}/M_ObsidianReflectingWater"
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
@@ -368,15 +687,63 @@ def create_raytraced_water_material():
         mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
             "M_ObsidianReflectingWater", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
         )
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
+
+    # Physical SingleLayerWater optical absorption & scattering (crystal-clear deep pond — zero milky fog, zero black slab!)
+    slw_out = mel.create_material_expression(mat, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 40, 260)
+    scat = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -280, 200)
+    scat.constant = unreal.LinearColor(0.0004, 0.0007, 0.0006, 1.0)
+    absorp = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -280, 340)
+    absorp.constant = unreal.LinearColor(0.52, 0.42, 0.38, 1.0)
+    phase = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -280, 480)
+    phase.r = 0.25
+    mel.connect_material_expressions(scat, "", slw_out, "ScatteringCoefficients")
+    mel.connect_material_expressions(absorp, "", slw_out, "AbsorptionCoefficients")
+    mel.connect_material_expressions(phase, "", slw_out, "PhaseG")
+
     base_col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -180)
-    base_col.constant = unreal.LinearColor(0.003, 0.004, 0.005, 1.0)
+    base_col.constant = unreal.LinearColor(0.025, 0.032, 0.032, 1.0)
     mel.connect_material_property(base_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, -20)
-    rough.r = 0.012
+
+    rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, -40)
+    rough.r = 0.016
     mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 80)
-    spec.r = 0.98
+
+    spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 40)
+    spec.r = 0.72
     mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+
+    # Gentle world-aligned micro-ripples so reflections feel like real water instead of a rigid black slab
+    rip_nrm = load_tex("T_RiverPebbles_Normal")
+    if rip_nrm:
+        safe_set(rip_nrm, "compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        safe_set(rip_nrm, "srgb", False)
+        wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -960, -20)
+        mask_xy = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -760, -20)
+        safe_set(mask_xy, "r", True)
+        safe_set(mask_xy, "g", True)
+        safe_set(mask_xy, "b", False)
+        mel.connect_material_expressions(wpos, "", mask_xy, "")
+        uv_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -580, -20)
+        c_sc = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -760, 80)
+        c_sc.r = 0.0022
+        mel.connect_material_expressions(mask_xy, "", uv_mul, "A")
+        mel.connect_material_expressions(c_sc, "", uv_mul, "B")
+        s_rip = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -420, -20)
+        s_rip.texture = rip_nrm
+        s_rip.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+        mel.connect_material_expressions(uv_mul, "", s_rip, "UVs")
+        flat_n = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -420, 140)
+        flat_n.constant = unreal.LinearColor(0.0, 0.0, 1.0, 1.0)
+        n_alpha = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -420, 260)
+        n_alpha.r = 0.020
+        n_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -140, 20)
+        mel.connect_material_expressions(flat_n, "", n_lerp, "A")
+        mel.connect_material_expressions(s_rip, "RGB", n_lerp, "B")
+        mel.connect_material_expressions(n_alpha, "", n_lerp, "Alpha")
+        mel.connect_material_property(n_lerp, "", unreal.MaterialProperty.MP_NORMAL)
+
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(mat_path)
     return mat
@@ -414,19 +781,22 @@ def build_level():
     actor_sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     world = unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
 
-    # Build all self-contained 2K PBR + SSS + Ray-Traced + Architectural Metal/Plaster materials!
+    # Build all self-contained 2K PBR + SingleLayerWater + Puddle-Mask Slate + Mossy Granite materials!
     pbr_mats = {
         src_name: build_pbr_material(mname, tprefix, bright, rmin, rmax, spec)
         for src_name, (mname, tprefix, bright, rmin, rmax, spec) in PBR_MATERIAL_SPECS.items()
     }
+    pbr_mats["Mat_Wet_Basalt_Flagstone"] = create_puddle_slate_material()
+    moss_mat = create_lush_moss_material()
+    mossy_granite_mat = create_wet_mossy_granite_material()
     pbr_mats["Mat_Dark_Bronze"] = create_simple_pbr_mat(
-        "M_DarkBronzeFascia", (0.048, 0.036, 0.028, 1.0), rough=0.34, metal=0.72, force_rebuild=True
+        "M_DarkBronzeFascia", (0.048, 0.036, 0.028, 1.0), rough=0.38, metal=0.68, force_rebuild=True
     )
     pbr_mats["Mat_Black_Anodized"] = create_simple_pbr_mat(
-        "M_BlackAnodizedSteel", (0.016, 0.016, 0.018, 1.0), rough=0.30, metal=0.84, force_rebuild=True
+        "M_BlackAnodizedSteel", (0.016, 0.016, 0.018, 1.0), rough=0.32, metal=0.80, force_rebuild=True
     )
     pbr_mats["Mat_Basalt_Curb"] = create_simple_pbr_mat(
-        "M_BasaltCurbWet", (0.024, 0.024, 0.026, 1.0), rough=0.26, metal=0.0, force_rebuild=True
+        "M_BasaltCurbWet", (0.045, 0.046, 0.048, 1.0), rough=0.58, metal=0.0, force_rebuild=True
     )
     pbr_mats["Mat_Acoustic_Plaster_Ceiling"] = create_simple_pbr_mat(
         "M_AcousticPlaster", (0.64, 0.61, 0.57, 1.0), rough=0.88, metal=0.0, force_rebuild=True
@@ -462,6 +832,12 @@ def build_level():
             smc.set_material(0, pbr_mats["Mat_Wet_Gravel_Bed"])
         elif "water_upper" in lname or "water_lower" in lname:
             smc.set_material(0, water_mat)
+        elif "pool_bed" in lname:
+            # Real wet river pebbles visible through our SingleLayerWater pond!
+            smc.set_material(0, pbr_mats["Mat_Moss_Pebble"])
+        elif "moss_island" in lname:
+            # Lush emerald Japanese moss & wet gravel islands under both cherry trees!
+            smc.set_material(0, moss_mat)
         elif "glass_" in lname:
             smc.set_material(0, glass_mat)
         else:
@@ -494,7 +870,7 @@ def build_level():
         elif "Petals" in mname:
             smc.set_material(0, sakura_sss_mat)
 
-    # 3. Spawn CC0 laser-scanned mossy boulders & PNW Douglas Firs behind roofline!
+    # 3. Spawn CC0 laser-scanned mossy granite boulders (natural scale & cool wet mossy granite!) & PNW Firs
     rock_meshes = [
         unreal.EditorAssetLibrary.load_asset(p)
         for p in unreal.EditorAssetLibrary.list_assets(f"{CC0_DEST}/rock_moss_set_01", recursive=True)
@@ -502,17 +878,19 @@ def build_level():
     ]
     if rock_meshes:
         for i, (rx, ry, rz, rsc, rrot) in enumerate([
-            (-665, 465, -5, 0.95, 22), (-745, 520, -6, 0.85, 108),
-            (-920, 485, -4, 1.05, 185), (-610, 355, -7, 0.72, 270),
-            (665, 465, -5, 0.95, 132), (745, 520, -6, 0.88, 40),
-            (915, 480, -4, 1.05, 290), (605, 345, -7, 0.74, 206),
+            (-645, 455, -2, 0.56, 22), (-745, 515, -4, 0.52, 108),
+            (-915, 475, 0, 0.64, 185), (-595, 345, -5, 0.46, 270),
+            (635, 455, -2, 0.58, 132), (735, 515, -4, 0.54, 40),
+            (905, 470, 0, 0.66, 290), (585, 345, -5, 0.48, 206),
         ]):
             a = actor_sub.spawn_actor_from_object(
                 rock_meshes[i % len(rock_meshes)],
                 unreal.Vector(rx, ry, rz),
                 unreal.Rotator(roll=0.0, pitch=0.0, yaw=float(rrot)),
             )
-            a.set_actor_scale3d(unreal.Vector(rsc, rsc, rsc * 0.85))
+            a.set_actor_scale3d(unreal.Vector(rsc, rsc, rsc * 0.72))
+            for s_i in range(a.static_mesh_component.get_num_materials()):
+                a.static_mesh_component.set_material(s_i, mossy_granite_mat)
             a.set_actor_label(f"CC0_MossyBoulder_{i}")
 
     fir_meshes = [
@@ -546,21 +924,21 @@ def build_level():
             a.set_actor_scale3d(unreal.Vector(fsc, fsc, fsc))
             a.set_actor_label(f"CC0_PNW_Fir_{f_i}")
 
-    # 4. Golden-Hour Physical Sun + SkyAtmosphere + VolumetricCloud + Real-Time SkyLight + Volumetric Fog
+    # 4. Crisp Natural Late-Afternoon Sun + SkyAtmosphere + VolumetricCloud + Bright SkyLight (exact 6ab12de0.jpeg!)
     # Note: UE5 Python Rotator is Rotator(roll, pitch, yaw)! Always pass keyword args.
     sun = actor_sub.spawn_actor_from_class(
         unreal.DirectionalLight,
         unreal.Vector(0, 0, 600),
-        unreal.Rotator(roll=0.0, pitch=-18.0, yaw=-54.0),
+        unreal.Rotator(roll=0.0, pitch=-19.5, yaw=-56.0),
     )
     sun.set_actor_label("Sun_GoldenHour")
     sun_comp = sun.get_component_by_class(unreal.DirectionalLightComponent)
-    sun_comp.set_intensity(5.0)
-    sun_comp.set_light_color(unreal.LinearColor(1.0, 0.94, 0.86, 1.0))
+    sun_comp.set_intensity(4.6)
+    sun_comp.set_light_color(unreal.LinearColor(1.0, 0.96, 0.92, 1.0))
     safe_set(sun_comp, "atmosphere_sun_light", True)
     safe_set(sun_comp, "use_temperature", True)
-    safe_set(sun_comp, "temperature", 5350.0)
-    safe_set(sun_comp, "light_source_angle", 1.45)
+    safe_set(sun_comp, "temperature", 5850.0)
+    safe_set(sun_comp, "light_source_angle", 2.2)
 
     actor_sub.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0)).set_actor_label("SkyAtmosphere_GoldenHour")
     try:
@@ -572,12 +950,12 @@ def build_level():
     sky_light.set_actor_label("SkyLight_RealTime")
     sl_comp = sky_light.get_component_by_class(unreal.SkyLightComponent)
     safe_set(sl_comp, "real_time_capture", True)
-    sl_comp.set_intensity(1.1)
+    sl_comp.set_intensity(1.4)
 
     fog = actor_sub.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 100))
     fog.set_actor_label("ExponentialHeightFog_GoldenHaze")
     fog_comp = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
-    safe_set(fog_comp, "fog_density", 0.0014)
+    safe_set(fog_comp, "fog_density", 0.0010)
     safe_set(fog_comp, "enable_volumetric_fog", True)
 
     # 5. 16 Warm 3000K Museum SpotLights + 3 Coffered Skylight RectLights + Balanced Vestibule Glow
@@ -641,13 +1019,13 @@ def build_level():
     safe_set(settings, "override_auto_exposure_method", True)
     safe_set(settings, "auto_exposure_method", unreal.AutoExposureMethod.AEM_HISTOGRAM)
     safe_set(settings, "override_auto_exposure_bias", True)
-    safe_set(settings, "auto_exposure_bias", -0.15)
+    safe_set(settings, "auto_exposure_bias", 0.05)
     safe_set(settings, "override_lumen_final_gather_quality", True)
     safe_set(settings, "lumen_final_gather_quality", 4.0)
     safe_set(settings, "override_lumen_reflection_quality", True)
     safe_set(settings, "lumen_reflection_quality", 4.0)
     safe_set(settings, "override_bloom_intensity", True)
-    safe_set(settings, "bloom_intensity", 0.18)
+    safe_set(settings, "bloom_intensity", 0.14)
     safe_set(ppv, "settings", settings)
 
     hero_cam = actor_sub.spawn_actor_from_class(

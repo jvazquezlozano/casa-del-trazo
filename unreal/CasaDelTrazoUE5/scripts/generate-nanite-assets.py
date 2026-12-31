@@ -245,21 +245,25 @@ def make_glass_rt_material():
     return m
 
 
-def add_3d_sakura_blossom(bm, center, rot_mat, scale, mat_idx=1):
-    """Add a true 3D curved 5-petal Japanese cherry blossom (10 triangles, cupped organic silhouette)."""
-    # 5 cupped diamond/ovate petals radiating around center
-    r_out = 0.036 * scale
-    r_mid = 0.020 * scale
-    w_mid = 0.013 * scale
-    cup_z = 0.009 * scale
+def add_3d_sakura_blossom(bm, uv_layer, col_layer, center, rot_mat, scale, tint_rgb, mat_idx=1):
+    """Add a true 3D curved 5-petal Japanese cherry blossom with vertex color tint & clean UVs."""
+    r_out = 0.028 * scale
+    r_mid = 0.0155 * scale
+    w_mid = 0.0105 * scale
+    cup_z = 0.008 * scale
 
     v_center = bm.verts.new(center)
+    cr, cg, cb = tint_rgb
+    center_col = (cr * 0.88, cg * 0.72, cb * 0.78, 1.0)
+    tip_col = (min(1.0, cr * 1.04), min(1.0, cg * 1.03), min(1.0, cb * 1.02), 1.0)
+    mid_col = (cr, cg, cb, 1.0)
+
     for k in range(5):
         ang = k * (2.0 * math.pi / 5.0)
         ca, sa = math.cos(ang), math.sin(ang)
         pa, qa = -sa, ca
-        p_l = Vector((ca * r_mid + pa * w_mid, sa * r_mid + qa * w_mid, cup_z * 0.55))
-        p_r = Vector((ca * r_mid - pa * w_mid, sa * r_mid - qa * w_mid, cup_z * 0.55))
+        p_l = Vector((ca * r_mid + pa * w_mid, sa * r_mid + qa * w_mid, cup_z * 0.52))
+        p_r = Vector((ca * r_mid - pa * w_mid, sa * r_mid - qa * w_mid, cup_z * 0.52))
         p_tip = Vector((ca * r_out, sa * r_out, cup_z))
         vl = bm.verts.new(center + rot_mat @ p_l)
         vr = bm.verts.new(center + rot_mat @ p_r)
@@ -268,112 +272,214 @@ def add_3d_sakura_blossom(bm, center, rot_mat, scale, mat_idx=1):
             f = bm.faces.new((v_center, vl, vt, vr))
             f.material_index = mat_idx
             f.smooth = True
+            uvs = [(0.5, 0.0), (0.15, 0.55), (0.5, 1.0), (0.85, 0.55)]
+            cols = [center_col, mid_col, tip_col, mid_col]
+            for loop, uv, col in zip(f.loops, uvs, cols):
+                loop[uv_layer].uv = uv
+                loop[col_layer] = col
         except ValueError:
             pass
 
 
+def create_organic_bark_tube(bm, uv_layer, col_layer, pts, rads, sides=16, bark_rough=0.018, root_flutes=0, uv_v_start=0.0):
+    """Build a smooth organic tree trunk/branch tube with continuous cylindrical UVs and 3D bark ridges."""
+    if len(pts) < 2:
+        return
+    rings = []
+    v_coords = []
+    cum_len = uv_v_start
+    prev_n = None
+
+    for i, (pt, rad) in enumerate(zip(pts, rads)):
+        if i == 0:
+            tangent = (pts[1] - pts[0]).normalized()
+        elif i == len(pts) - 1:
+            tangent = (pts[-1] - pts[-2]).normalized()
+        else:
+            tangent = (pts[i + 1] - pts[i - 1]).normalized()
+        if tangent.length < 1e-6:
+            tangent = Vector((0.0, 0.0, 1.0))
+
+        if prev_n is None:
+            ref = Vector((1.0, 0.0, 0.0)) if abs(tangent.x) < 0.85 else Vector((0.0, 1.0, 0.0))
+            n_vec = tangent.cross(ref).normalized()
+        else:
+            # Parallel transport frame to prevent UV/mesh twisting
+            n_vec = (prev_n - tangent * prev_n.dot(tangent))
+            if n_vec.length < 1e-5:
+                ref = Vector((1.0, 0.0, 0.0)) if abs(tangent.x) < 0.85 else Vector((0.0, 1.0, 0.0))
+                n_vec = tangent.cross(ref).normalized()
+            else:
+                n_vec.normalize()
+        b_vec = tangent.cross(n_vec).normalized()
+        prev_n = n_vec
+
+        if i > 0:
+            cum_len += (pt - pts[i - 1]).length
+        v_coords.append(cum_len)
+
+        t_frac = i / max(1, len(pts) - 1)
+        ring = []
+        for s in range(sides):
+            ang = (2.0 * math.pi * s) / sides
+            # Real organic bark fissures + flared root buttresses near base
+            flute = 0.0
+            if root_flutes > 0 and t_frac < 0.35:
+                flute_falloff = (1.0 - t_frac / 0.35) ** 1.6
+                flute = rad * 0.34 * flute_falloff * (0.5 + 0.5 * math.cos(ang * root_flutes + 0.4 * math.sin(cum_len * 2.0)))
+            fissure = bark_rough * (
+                0.55 * math.sin(ang * 7.0 + cum_len * 3.8 + pt.x * 2.1)
+                + 0.30 * math.cos(ang * 13.0 - cum_len * 6.2)
+                + 0.15 * math.sin(cum_len * 14.0 + ang * 3.0)
+            )
+            r_eff = max(0.004, rad + flute + fissure)
+            pos = pt + (n_vec * math.cos(ang) + b_vec * math.sin(ang)) * r_eff
+            ring.append(bm.verts.new(pos))
+        rings.append(ring)
+
+    # Create quad strip faces with seamless tiled cylindrical UVs (no UV seam stretching!)
+    for i in range(len(rings) - 1):
+        r0, r1 = rings[i], rings[i + 1]
+        v0 = v_coords[i] * 1.15
+        v1 = v_coords[i + 1] * 1.15
+        u_tiles = max(1.0, round(2.0 * math.pi * rads[i] * 1.8))
+        for s in range(sides):
+            sn = (s + 1) % sides
+            u0 = (s / sides) * u_tiles
+            u1 = ((s + 1) / sides) * u_tiles
+            try:
+                f = bm.faces.new((r0[s], r0[sn], r1[sn], r1[s]))
+                f.material_index = 0
+                f.smooth = True
+                for loop, uv in zip(f.loops, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]):
+                    loop[uv_layer].uv = uv
+                    loop[col_layer] = (1.0, 1.0, 1.0, 1.0)
+            except ValueError:
+                pass
+
+
 def build_nanite_sakura_tree(name, base_pos, lean_x_dir, seed, mat_bark, mat_petal, col):
-    """Build a true Nanite-grade 3D Japanese Weeping Cherry tree with gnarled bark + ~18,000 real 3D 5-petal blossoms!"""
+    """Build a botanical high-res 3D Japanese Cherry tree with UV-mapped sculpted bark, gnarled twigs & airy pink blossoms."""
     rng = random.Random(seed)
     bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    col_layer = bm.loops.layers.color.new("Col")
     twig_tips = []
 
     bx, by, bz = base_pos
-    # Gnarled flared-root main trunk curving gracefully toward the gallery
-    trunk_pts = [
-        Vector((bx, by, bz - 0.14)),
-        Vector((bx + lean_x_dir * 0.04, by + 0.02, bz + 0.55)),
-        Vector((bx + lean_x_dir * 0.14, by + 0.08, bz + 1.35)),
-        Vector((bx + lean_x_dir * 0.24, by + 0.14, bz + 2.15)),
-        Vector((bx + lean_x_dir * 0.34, by + 0.18, bz + 2.85)),
-    ]
-    trunk_rads = [0.39, 0.27, 0.22, 0.185, 0.145]
-    bg.create_tapered_branch(bm, trunk_pts, trunk_rads, sides=12)
+    # Smooth 18-segment gnarled main trunk with flared buttress roots gripping the mossy island
+    trunk_pts = []
+    trunk_rads = []
+    n_trunk = 18
+    for i in range(n_trunk):
+        t = i / (n_trunk - 1)
+        curve_x = lean_x_dir * (0.42 * (t ** 1.35)) + 0.045 * math.sin(t * 5.2 + seed)
+        curve_y = 0.22 * (t ** 1.2) + 0.035 * math.cos(t * 4.6 + seed * 0.5)
+        z = bz - 0.18 + t * 3.18
+        trunk_pts.append(Vector((bx + curve_x, by + curve_y, z)))
+        # Natural basal flare -> solid furrowed trunk -> graceful crown taper
+        flare = 0.17 * ((1.0 - min(1.0, t * 3.6)) ** 2.2)
+        rad = 0.23 * (1.0 - 0.42 * t) + flare
+        trunk_rads.append(rad)
 
-    # Flared surface roots gripping the mossy island
-    for r_i in range(5):
-        ang = r_i * (2.0 * math.pi / 5.0) + rng.uniform(-0.3, 0.3)
-        rdir = Vector((math.cos(ang), math.sin(ang), -0.25)).normalized()
-        r_pts = [
-            Vector((bx, by, bz + 0.22)),
-            Vector((bx + rdir.x * 0.42, by + rdir.y * 0.42, bz + 0.02)),
-            Vector((bx + rdir.x * 0.88, by + rdir.y * 0.88, bz - 0.12)),
-        ]
-        bg.create_tapered_branch(bm, r_pts, [0.14, 0.09, 0.035], sides=7)
+    create_organic_bark_tube(
+        bm, uv_layer, col_layer, trunk_pts, trunk_rads,
+        sides=22, bark_rough=0.015, root_flutes=6, uv_v_start=0.0,
+    )
+
+    # 7 surface buttress roots diving organically into the moss island & stones
+    for r_i in range(7):
+        ang = r_i * (2.0 * math.pi / 7.0) + rng.uniform(-0.22, 0.22)
+        rdir = Vector((math.cos(ang), math.sin(ang), 0.0)).normalized()
+        r_pts = []
+        r_rads = []
+        for k in range(7):
+            u = k / 6.0
+            dist = 0.10 + u * rng.uniform(0.75, 1.15)
+            z_r = bz + 0.26 * ((1.0 - u) ** 1.7) - 0.14 * u
+            sway = Vector((-rdir.y, rdir.x, 0.0)) * (0.06 * math.sin(u * 4.2 + r_i))
+            r_pts.append(Vector((bx, by, 0.0)) + rdir * dist + sway + Vector((0.0, 0.0, z_r)))
+            r_rads.append(max(0.018, 0.115 * ((1.0 - u) ** 1.25)))
+        create_organic_bark_tube(bm, uv_layer, col_layer, r_pts, r_rads, sides=10, bark_rough=0.008)
 
     def grow_branch(start_pt, direction, length, radius, depth):
-        segs = 5
+        segs = 8 if depth >= 2 else (6 if depth == 1 else 5)
         pts = [start_pt.copy()]
         rads = [radius]
         cur = start_pt.copy()
         d = direction.normalized()
         for s in range(1, segs + 1):
             t = s / segs
-            d.x += rng.uniform(-0.15, 0.15) + lean_x_dir * 0.04
-            d.y += rng.uniform(-0.15, 0.15)
-            d.z += rng.uniform(-0.08, 0.12) - (0.09 * t if depth == 0 else 0.03 * t)
+            # Organic sinuous weeping cherry curve (never rigid straight sticks!)
+            d.x += rng.uniform(-0.18, 0.18) + lean_x_dir * 0.035
+            d.y += rng.uniform(-0.18, 0.18)
+            d.z += rng.uniform(-0.08, 0.10) - (0.12 * t if depth == 0 else 0.035 * t)
             d.normalize()
             cur = cur + d * (length / segs)
             pts.append(cur.copy())
-            rads.append(max(0.010, radius * (1.0 - 0.56 * t)))
+            rads.append(max(0.006, radius * (1.0 - 0.62 * t)))
             if depth <= 1 and s >= 2:
                 twig_tips.append((cur.copy(), d.copy()))
-        bg.create_tapered_branch(bm, pts, rads, sides=8 if depth >= 2 else (6 if depth == 1 else 5))
+
+        sides = 12 if depth == 2 else (8 if depth == 1 else 5)
+        bark_r = 0.006 if depth == 2 else (0.003 if depth == 1 else 0.001)
+        create_organic_bark_tube(bm, uv_layer, col_layer, pts, rads, sides=sides, bark_rough=bark_r)
+
         if depth > 0:
-            n_children = 3 if depth == 2 else 3
-            for _ in range(n_children):
-                idx = rng.randint(1, segs)
+            n_children = 4 if depth == 2 else 3
+            for c_i in range(n_children):
+                idx = max(1, min(segs - 1, int((c_i + 1) * segs / (n_children + 0.5))))
                 origin = pts[idx]
                 cdir = d.copy()
-                cdir.x += rng.uniform(-0.65, 0.65) + lean_x_dir * 0.12
-                cdir.y += rng.uniform(-0.65, 0.65)
-                cdir.z += rng.uniform(-0.05, 0.52) if depth == 2 else rng.uniform(-0.32, 0.35)
-                grow_branch(origin, cdir, length * rng.uniform(0.58, 0.78), rads[idx] * 0.72, depth - 1)
+                cdir.x += rng.uniform(-0.72, 0.72) + lean_x_dir * 0.10
+                cdir.y += rng.uniform(-0.72, 0.72)
+                cdir.z += rng.uniform(-0.06, 0.46) if depth == 2 else rng.uniform(-0.35, 0.34)
+                grow_branch(origin, cdir, length * rng.uniform(0.55, 0.78), rads[idx] * 0.68, depth - 1)
 
     major_limbs = [
-        # Graceful weeping cherry crown framing left glass & right Shou Sugi Ban wall (matching 6ab12de0.jpeg!)
-        (trunk_pts[2], Vector((lean_x_dir * 0.85, 0.28, 0.38)), 2.55, 0.115),
-        (trunk_pts[3], Vector((lean_x_dir * 0.82, -0.25, 0.52)), 2.85, 0.11),
-        (trunk_pts[4], Vector((lean_x_dir * 0.65, 0.15, 0.70)), 2.95, 0.105),
-        (trunk_pts[4], Vector((lean_x_dir * 0.28, 0.45, 0.86)), 2.80, 0.10),
-        (trunk_pts[4], Vector((lean_x_dir * 0.02, -0.48, 0.90)), 2.75, 0.10),
-        (trunk_pts[3], Vector((-lean_x_dir * 0.65, -0.22, 0.60)), 2.60, 0.10),
-        (trunk_pts[3], Vector((-lean_x_dir * 0.50, 0.44, 0.58)), 2.50, 0.095),
+        # Graceful spreading weeping cherry crown matching 6ab12de0.jpeg
+        (trunk_pts[10], Vector((lean_x_dir * 0.88, 0.24, 0.34)), 2.75, 0.095),
+        (trunk_pts[12], Vector((lean_x_dir * 0.84, -0.26, 0.46)), 3.05, 0.092),
+        (trunk_pts[14], Vector((lean_x_dir * 0.68, 0.14, 0.66)), 3.10, 0.088),
+        (trunk_pts[16], Vector((lean_x_dir * 0.30, 0.42, 0.82)), 2.90, 0.082),
+        (trunk_pts[17], Vector((lean_x_dir * 0.04, -0.45, 0.86)), 2.85, 0.080),
+        (trunk_pts[13], Vector((-lean_x_dir * 0.68, -0.20, 0.56)), 2.70, 0.084),
+        (trunk_pts[15], Vector((-lean_x_dir * 0.52, 0.42, 0.58)), 2.60, 0.078),
+        (trunk_pts[11], Vector((lean_x_dir * 0.55, -0.58, 0.36)), 2.40, 0.075),
     ]
     for origin, ldir, llen, lrad in major_limbs:
         grow_branch(origin, ldir, llen, lrad, depth=2)
 
-    # Organic bark irregularity on wood vertices before adding petals
-    for v in bm.verts:
-        gnarl = 0.016 * math.sin(v.co.z * 6.0 + v.co.x * 4.1) * math.cos(v.co.y * 4.8)
-        v.co.x += gnarl
-        v.co.y += gnarl * 0.85
-
-    # Populate dense, airy 3D clusters of REAL 5-petal curved cherry blossoms along every outer branch & twig!
+    # Populate airy, layered 3D clusters of delicate sakura blossoms along twigs with subtle pink variation!
     blossom_count = 0
     for tip_pos, _ in twig_tips:
-        # Each twig tip holds 3-4 airy blossom clusters (each cluster = 10-14 real 3D 5-petal flowers!)
-        for _ in range(3):
+        for _ in range(2):
             cluster_center = tip_pos + Vector((
-                rng.uniform(-0.34, 0.34),
-                rng.uniform(-0.34, 0.34),
-                rng.uniform(-0.24, 0.28),
+                rng.uniform(-0.28, 0.28),
+                rng.uniform(-0.28, 0.28),
+                rng.uniform(-0.20, 0.22),
             ))
-            # Skip blossoms encroaching directly inside the museum interior glass
             if cluster_center.y > -0.35:
                 continue
-            for _ in range(16):
+            for _ in range(13):
                 p = cluster_center + Vector((
-                    rng.uniform(-0.20, 0.20),
-                    rng.uniform(-0.20, 0.20),
-                    rng.uniform(-0.15, 0.17),
+                    rng.uniform(-0.17, 0.17),
+                    rng.uniform(-0.17, 0.17),
+                    rng.uniform(-0.13, 0.14),
                 ))
                 rot = Euler((
                     rng.uniform(0, 6.28),
                     rng.uniform(0, 6.28),
                     rng.uniform(0, 6.28),
                 )).to_matrix()
-                add_3d_sakura_blossom(bm, p, rot, scale=rng.uniform(1.0, 1.75), mat_idx=1)
+                # Subtle natural variation from blush-white to soft sakura pink
+                tone = rng.uniform(0.0, 1.0)
+                tint = (
+                    1.0,
+                    0.82 + 0.15 * tone,
+                    0.87 + 0.11 * tone,
+                )
+                add_3d_sakura_blossom(bm, uv_layer, col_layer, p, rot, scale=rng.uniform(0.85, 1.45), tint_rgb=tint, mat_idx=1)
                 blossom_count += 1
 
     bmesh.ops.recalc_face_normals(bm, faces=[f for f in bm.faces if f.material_index == 0])
@@ -389,7 +495,7 @@ def build_nanite_sakura_tree(name, base_pos, lean_x_dir, seed, mat_bark, mat_pet
 
     obj = bpy.data.objects.new(name, mesh)
     bg.link_obj(obj, col)
-    print(f"[NANITE] Built {name}: {len(mesh.polygons):,} polys ({blossom_count:,} real 3D 5-petal sakura blossoms!)")
+    print(f"[NANITE] Built {name}: {len(mesh.polygons):,} polys with real bark UVs ({blossom_count:,} real 3D 5-petal sakura blossoms!)")
     return obj
 
 
@@ -397,6 +503,8 @@ def build_3d_wet_flagstones(mat_stone, mat_gravel, col):
     """Build real physically modeled 3D irregular beveled polygonal wet slate flagstones (zero flat plane!)."""
     rng = random.Random(42)
     bm_stones = bmesh.new()
+    uv_layer = bm_stones.loops.layers.uv.new("UVMap")
+    col_layer = bm_stones.loops.layers.color.new("Col")
 
     # Generate irregular Voronoi-style flagstone cells across walkway + bridge + foreground apron
     # Regions: Main (-2.4..2.4, -7.45..0.0), Bridge (-3.45..3.45, -10.55..-7.45), Apron (-13.5..13.5, -17.0..-10.55)
@@ -482,36 +590,76 @@ def build_3d_wet_flagstones(mat_stone, mat_gravel, col):
         if len(poly) < 3:
             continue
 
-        z_top = -0.011 + rng.uniform(-0.0025, 0.0025)
-        z_bot = -0.042
-        tilt_x = rng.uniform(-0.006, 0.006)
-        tilt_y = rng.uniform(-0.006, 0.006)
-        cx = sum(p[0] for p in poly) / len(poly)
-        cy = sum(p[1] for p in poly) / len(poly)
+        # Subdivide polygon edges & organically perturb vertices for natural hand-quarried cleft slate!
+        rough_poly = []
+        n_orig = len(poly)
+        for k in range(n_orig):
+            ax, ay = poly[k]
+            bx_p, by_p = poly[(k + 1) % n_orig]
+            rough_poly.append((ax + rng.uniform(-0.012, 0.012), ay + rng.uniform(-0.012, 0.012)))
+            if math.hypot(bx_p - ax, by_p - ay) > 0.24:
+                mx_p = 0.5 * (ax + bx_p) + rng.uniform(-0.022, 0.022)
+                my_p = 0.5 * (ay + by_p) + rng.uniform(-0.022, 0.022)
+                rough_poly.append((mx_p, my_p))
 
+        z_top = -0.011 + rng.uniform(-0.004, 0.004)
+        z_bot = -0.044
+        tilt_x = rng.uniform(-0.009, 0.009)
+        tilt_y = rng.uniform(-0.009, 0.009)
+        cx = sum(p[0] for p in rough_poly) / len(rough_poly)
+        cy = sum(p[1] for p in rough_poly) / len(rough_poly)
+
+        # Per-stone natural slate color variation (cool dark charcoal to weathered blue-grey)
+        shade = rng.uniform(0.72, 1.24)
+        cool_shift = rng.uniform(-0.04, 0.04)
+        stone_col = (
+            max(0.0, min(1.0, shade * (0.96 - cool_shift))),
+            max(0.0, min(1.0, shade * 0.99)),
+            max(0.0, min(1.0, shade * (1.03 + cool_shift))),
+            1.0,
+        )
+        # Per-stone random UV rotation & offset so adjacent stones never tile identically
+        uv_ang = rng.uniform(0.0, 6.283)
+        uv_c, uv_s = math.cos(uv_ang), math.sin(uv_ang)
+        uv_ox, uv_oy = rng.uniform(-4.0, 4.0), rng.uniform(-4.0, 4.0)
+
+        def stone_uv(vx, vy):
+            rx = (vx - cx) * uv_c - (vy - cy) * uv_s
+            ry = (vx - cx) * uv_s + (vy - cy) * uv_c
+            return (rx / 1.9 + uv_ox, ry / 1.9 + uv_oy)
+
+        # Center vertex with subtle hand-split cleft dome/dip so stones aren't mirror-flat
+        vc = bm_stones.verts.new((cx, cy, z_top + rng.uniform(-0.0045, 0.0055)))
         top_v = []
         bot_v = []
-        for px, py in poly:
-            zt = z_top + (px - cx) * tilt_x + (py - cy) * tilt_y
-            # Subtle inner bevel inset
-            bx_i = px + (cx - px) * 0.035
-            by_i = py + (cy - py) * 0.035
+        for px, py in rough_poly:
+            zt = z_top + (px - cx) * tilt_x + (py - cy) * tilt_y + rng.uniform(-0.0025, 0.0025)
+            bx_i = px + (cx - px) * 0.032
+            by_i = py + (cy - py) * 0.032
             top_v.append(bm_stones.verts.new((bx_i, by_i, zt)))
             bot_v.append(bm_stones.verts.new((px, py, z_bot)))
 
         try:
-            f_top = bm_stones.faces.new(top_v)
-            f_top.material_index = 0
-            n_p = len(poly)
+            n_p = len(rough_poly)
             for k in range(n_p):
                 kn = (k + 1) % n_p
+                ft = bm_stones.faces.new((vc, top_v[k], top_v[kn]))
+                ft.material_index = 0
+                ft.smooth = False
+                for loop in ft.loops:
+                    vco = loop.vert.co
+                    loop[uv_layer].uv = stone_uv(vco.x, vco.y)
+                    loop[col_layer] = stone_col
                 fs = bm_stones.faces.new((bot_v[k], bot_v[kn], top_v[kn], top_v[k]))
                 fs.material_index = 0
+                for loop in fs.loops:
+                    vco = loop.vert.co
+                    loop[uv_layer].uv = stone_uv(vco.x, vco.y)
+                    loop[col_layer] = (stone_col[0] * 0.72, stone_col[1] * 0.72, stone_col[2] * 0.72, 1.0)
             slab_count += 1
         except ValueError:
             pass
 
-    bmesh.ops.triangulate(bm_stones, faces=[f for f in bm_stones.faces if len(f.verts) > 4])
     bmesh.ops.recalc_face_normals(bm_stones, faces=bm_stones.faces[:])
     bm_stones.normal_update()
 
@@ -519,13 +667,6 @@ def build_3d_wet_flagstones(mat_stone, mat_gravel, col):
     bm_stones.to_mesh(mesh)
     bm_stones.free()
     mesh.materials.append(mat_stone)
-
-    # World-scale UVs on every stone slab
-    uv_layer = mesh.uv_layers.new(name="UVMap")
-    for poly in mesh.polygons:
-        for li in poly.loop_indices:
-            v = mesh.vertices[mesh.loops[li].vertex_index].co
-            uv_layer.data[li].uv = (v.x / 2.6, v.y / 2.6)
 
     obj = bpy.data.objects.new("SM_Wet_Flagstones_3D", mesh)
     bg.link_obj(obj, col)
@@ -766,6 +907,10 @@ def main():
     export_fbx_objects([sak_r], os.path.join(UE5_NANITE, "SM_Sakura_Right_Nanite.fbx"))
     export_fbx_objects([pavers], os.path.join(UE5_NANITE, "SM_Wet_Flagstones_3D.fbx"))
     export_fbx_objects([petals], os.path.join(UE5_NANITE, "SM_Fallen_Petals_Patio.fbx"))
+
+    if os.environ.get("EXPORT_ONLY") == "1":
+        print("[NANITE] EXPORT_ONLY=1 set — skipping Cycles preview render.")
+        return
 
     # 5. Import real CC0 laser-scanned mossy boulders & PNW Fir conifers
     import_cc0_photogrammetry_models(col_nanite)
