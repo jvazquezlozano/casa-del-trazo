@@ -8,6 +8,7 @@ import { ARTWORKS, type Artwork } from "@/data/artworks";
  * Standard binary framing matching Epic's PixelStreamingInfrastructure Signaling Server.
  */
 const PS_OPCODE = {
+  IFrameRequest: 0,
   RequestQualityControl: 1,
   RequestInitialSettings: 7,
   UIInteraction: 50,
@@ -85,6 +86,7 @@ export function PixelStreamingViewer({
   const activeRef = useRef(active);
 
   const [status, setStatus] = useState<StreamConnectionState>("connecting");
+  const [needsPlayClick, setNeedsPlayClick] = useState(false);
 
   const onInspectRef = useRef(onInspectArtwork);
   const onFocusedRef = useRef(onFocusedChange);
@@ -118,19 +120,12 @@ export function PixelStreamingViewer({
     );
   }, []);
 
-  const sendResolution = useCallback(() => {
+  // Keep UE5 locked at its native 1920x1080 capture resolution (avoiding odd-height Vulkan
+  // swapchain resizes that can stall PixelCapture on split-screen / portrait viewports).
+  const requestKeyframe = useCallback(() => {
     const dc = dcRef.current;
-    const el = containerRef.current;
-    if (!dc || dc.readyState !== "open" || !el) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    const w = Math.max(640, Math.round(el.clientWidth * dpr));
-    const h = Math.max(360, Math.round(el.clientHeight * dpr));
-    dc.send(
-      encodeUTF16Message(
-        PS_OPCODE.Command,
-        JSON.stringify({ "Resolution.Width": w, "Resolution.Height": h })
-      )
-    );
+    if (!dc || dc.readyState !== "open") return;
+    dc.send(new Uint8Array([PS_OPCODE.IFrameRequest]).buffer);
   }, []);
 
   // Forward editorial Next.js triggers into Unreal Engine 5 over WebRTC DataChannel
@@ -231,8 +226,12 @@ export function PixelStreamingViewer({
         }
         vid.defaultMuted = true;
         vid.muted = true;
-        vid.play().catch(() => {});
+        vid
+          .play()
+          .then(() => setNeedsPlayClick(false))
+          .catch(() => setNeedsPlayClick(true));
         markConnected();
+        requestKeyframe();
       };
 
       pc.onicecandidate = (event) => {
@@ -276,10 +275,15 @@ export function PixelStreamingViewer({
         dcRef.current = dc;
         dc.onopen = () => {
           markConnected();
-          // Request initial settings & quality control per Pixel Streaming 2 protocol
+          // Request initial settings, quality control & immediate VP8 keyframe (I-Frame)
           dc.send(new Uint8Array([PS_OPCODE.RequestInitialSettings]).buffer);
           dc.send(new Uint8Array([PS_OPCODE.RequestQualityControl]).buffer);
-          sendResolution();
+          dc.send(new Uint8Array([PS_OPCODE.IFrameRequest]).buffer);
+          window.setTimeout(() => {
+            if (dc.readyState === "open") {
+              dc.send(new Uint8Array([PS_OPCODE.IFrameRequest]).buffer);
+            }
+          }, 500);
         };
         dc.onmessage = (ev) => {
           if (!(ev.data instanceof ArrayBuffer)) return;
@@ -374,9 +378,6 @@ export function PixelStreamingViewer({
       }
     };
 
-    const onResize = () => sendResolution();
-    window.addEventListener("resize", onResize);
-
     // Forward WASD/Arrows + Wheel + Mouse drag to Unreal Engine 5 when active
     const onKeyDown = (e: KeyboardEvent) => {
       if (!activeRef.current) return;
@@ -421,7 +422,6 @@ export function PixelStreamingViewer({
     return () => {
       cancelled = true;
       window.clearTimeout(fallbackTimer);
-      window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("wheel", onWheel);
@@ -429,7 +429,7 @@ export function PixelStreamingViewer({
       pcRef.current?.close();
       ws.close();
     };
-  }, [signallingUrl, emitUIInteraction, sendResolution]);
+  }, [signallingUrl, emitUIInteraction, requestKeyframe]);
 
   const sendMouse = (
     opcode: number,
@@ -484,6 +484,25 @@ export function PixelStreamingViewer({
           <div className="rounded-full border border-[#C8A96A]/40 bg-[#0E0E0D]/90 px-5 py-2.5 text-[11px] uppercase tracking-[0.22em] text-[#F4F1EA]">
             Conectando con Unreal Engine 5 RTX Lumen…
           </div>
+        </div>
+      )}
+
+      {needsPlayClick && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0E0E0D]/60">
+          <button
+            type="button"
+            onClick={() => {
+              const vid = videoRef.current;
+              if (vid) {
+                vid.muted = true;
+                vid.play().then(() => setNeedsPlayClick(false)).catch(() => {});
+              }
+              requestKeyframe();
+            }}
+            className="rounded-full bg-[#F4F1EA] px-6 py-3 text-xs font-medium uppercase tracking-[0.18em] text-[#0E0E0D] shadow-lg hover:bg-[#C8A96A]"
+          >
+            Iniciar transmisión UE5 RTX
+          </button>
         </div>
       )}
     </div>
