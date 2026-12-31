@@ -276,6 +276,22 @@ def load_tex(name):
     return None
 
 
+def configure_and_save_tex(tex, is_normal=False):
+    """Persist sRGB=False (and TC_NORMALMAP for normals) to disk so SF_VULKAN_SM6 never fails material compilation."""
+    if not tex:
+        return
+    changed = False
+    if is_normal:
+        if tex.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_NORMALMAP:
+            safe_set(tex, "compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+            changed = True
+    if tex.get_editor_property("srgb"):
+        safe_set(tex, "srgb", False)
+        changed = True
+    if changed:
+        unreal.EditorAssetLibrary.save_loaded_asset(tex)
+
+
 def build_world_uv_node(mat, mel, world_uv_mode, tile_cm):
     """Build crisp unstretched world-space architectural UVs for walls ((X+Y, Z)/tile) or floors ((X, Y)/tile)."""
     if not world_uv_mode:
@@ -330,6 +346,7 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
     nrm_tex = load_tex(f"{tex_prefix}_Normal")
     rgh_tex = load_tex(f"{tex_prefix}_Roughness")
     ao_tex = load_tex(f"{tex_prefix}_AO")
+    safe_set(mat, "used_with_nanite", True)
     uv_node = build_world_uv_node(mat, mel, world_uv_mode, tile_cm)
 
     if alb_tex:
@@ -360,7 +377,7 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
     mel.connect_material_property(c_spec, "", unreal.MaterialProperty.MP_SPECULAR)
 
     if rgh_tex:
-        safe_set(rgh_tex, "srgb", False)
+        configure_and_save_tex(rgh_tex, is_normal=False)
         s_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 80)
         s_rgh.texture = rgh_tex
         s_rgh.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
@@ -377,8 +394,7 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
         mel.connect_material_property(lerp, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     if nrm_tex:
-        safe_set(nrm_tex, "compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
-        safe_set(nrm_tex, "srgb", False)
+        configure_and_save_tex(nrm_tex, is_normal=True)
         s_nrm = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 320)
         s_nrm.texture = nrm_tex
         s_nrm.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
@@ -387,7 +403,7 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
         mel.connect_material_property(s_nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
 
     if ao_tex:
-        safe_set(ao_tex, "srgb", False)
+        configure_and_save_tex(ao_tex, is_normal=False)
         s_ao = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 540)
         s_ao.texture = ao_tex
         s_ao.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
@@ -416,6 +432,7 @@ def create_puddle_slate_material():
     nrm_tex = load_tex("T_WetBasaltFlagstone_Normal")
     rgh_tex = load_tex("T_WetBasaltFlagstone_Roughness")
     ao_tex = load_tex("T_WetBasaltFlagstone_AO")
+    safe_set(mat, "used_with_nanite", True)
 
     # 1. World-space organic rain puddle mask (~35% glossy puddles, ~65% matte natural cleft slate!)
     wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1100, -40)
@@ -484,7 +501,7 @@ def create_puddle_slate_material():
     c_dry_max = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -760, 270)
     c_dry_max.r = 0.90
     if rgh_tex:
-        safe_set(rgh_tex, "srgb", False)
+        configure_and_save_tex(rgh_tex, is_normal=False)
         s_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -980, 220)
         s_rgh.texture = rgh_tex
         s_rgh.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
@@ -516,8 +533,7 @@ def create_puddle_slate_material():
 
     # 5. Normal: crisp 2K cleft stone on dry areas, flattened smoothly to water surface inside puddles
     if nrm_tex:
-        safe_set(nrm_tex, "compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
-        safe_set(nrm_tex, "srgb", False)
+        configure_and_save_tex(nrm_tex, is_normal=True)
         s_nrm = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -700, 420)
         s_nrm.texture = nrm_tex
         s_nrm.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
@@ -535,7 +551,7 @@ def create_puddle_slate_material():
         mel.connect_material_property(nrm_lerp, "", unreal.MaterialProperty.MP_NORMAL)
 
     if ao_tex:
-        safe_set(ao_tex, "srgb", False)
+        configure_and_save_tex(ao_tex, is_normal=False)
         s_ao = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -520, 700)
         s_ao.texture = ao_tex
         s_ao.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
@@ -560,6 +576,7 @@ def create_lush_moss_material():
 
     peb_alb = load_tex("T_RiverPebbles_Albedo")
     peb_nrm = load_tex("T_RiverPebbles_Normal")
+    safe_set(mat, "used_with_nanite", True)
 
     wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -960, -20)
     noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -720, -20)
@@ -599,8 +616,7 @@ def create_lush_moss_material():
     mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
 
     if peb_nrm:
-        safe_set(peb_nrm, "compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
-        safe_set(peb_nrm, "srgb", False)
+        configure_and_save_tex(peb_nrm, is_normal=True)
         s_n = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -580, 220)
         s_n.texture = peb_nrm
         s_n.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
@@ -624,6 +640,7 @@ def create_wet_mossy_granite_material():
         )
 
     rock_alb, rock_nrm, rock_rgh = None, None, None
+    safe_set(mat, "used_with_nanite", True)
     for p in unreal.EditorAssetLibrary.list_assets(f"{CC0_DEST}/rock_moss_set_01", recursive=True):
         lp = p.lower()
         if "diff" in lp:
@@ -686,8 +703,7 @@ def create_wet_mossy_granite_material():
     mel.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     if rock_nrm:
-        safe_set(rock_nrm, "compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
-        safe_set(rock_nrm, "srgb", False)
+        configure_and_save_tex(rock_nrm, is_normal=True)
         s_rn = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -520, 340)
         s_rn.texture = rock_nrm
         s_rn.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
@@ -778,8 +794,7 @@ def create_raytraced_water_material():
     # Gentle world-aligned micro-ripples so reflections feel like real water instead of a rigid black slab
     rip_nrm = load_tex("T_RiverPebbles_Normal")
     if rip_nrm:
-        safe_set(rip_nrm, "compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
-        safe_set(rip_nrm, "srgb", False)
+        configure_and_save_tex(rip_nrm, is_normal=True)
         wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -960, -20)
         mask_xy = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -760, -20)
         safe_set(mask_xy, "r", True)
@@ -952,6 +967,7 @@ def build_level():
         if is_walkway_bed:
             smc.set_material(0, pbr_mats["Mat_Wet_Gravel_Bed"])
         elif "water_upper" in lname or "water_lower" in lname:
+            disable_nanite_full_res(asset)
             smc.set_material(0, water_mat)
         elif "pool_bed" in lname:
             # Real wet river pebbles visible through our SingleLayerWater pond!
@@ -960,6 +976,8 @@ def build_level():
             # Lush emerald Japanese moss & wet gravel islands under both cherry trees!
             smc.set_material(0, moss_mat)
         elif "glass_" in lname:
+            # Translucent architectural glass must be non-Nanite so UE5 renders real ray-traced glass!
+            disable_nanite_full_res(asset)
             smc.set_material(0, glass_mat)
         else:
             for s_i in range(smc.get_num_materials()):
@@ -1224,7 +1242,8 @@ def create_artwork_canvas_mat(idx, fname):
             break
     mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
         mat_name, MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
-    )
+    ) if not unreal.EditorAssetLibrary.does_asset_exist(mat_path) else unreal.EditorAssetLibrary.load_asset(mat_path)
+    safe_set(mat, "used_with_nanite", True)
     mel = unreal.MaterialEditingLibrary
     if tex:
         s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -380, -160)
