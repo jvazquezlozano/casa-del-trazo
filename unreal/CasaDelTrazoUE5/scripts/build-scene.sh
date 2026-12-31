@@ -35,6 +35,6 @@ fi
 echo "[CasaDelTrazo UE5] Construyendo escena Nanite + Hardware Ray-Traced Lumen..."
 "${UE_CMD}" "${PROJECT_DIR}/CasaDelTrazoUE5.uproject" \
   -ExecutePythonScript="${PROJECT_DIR}/Scripts/build_ue5_museum.py" \
-  -unattended -nop4 -nosplash -nullrhi
+  -unattended -nop4 -nosplash -RenderOffScreen -Vulkan
 
 echo "[CasaDelTrazo UE5] Nivel /Game/Maps/L_CasaDelTrazo creado y guardado con todos los assets."

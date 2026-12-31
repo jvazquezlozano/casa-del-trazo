@@ -8,13 +8,17 @@ import { ARTWORKS, type Artwork } from "@/data/artworks";
  * Standard binary framing matching Epic's PixelStreamingInfrastructure Signaling Server.
  */
 const PS_OPCODE = {
+  RequestQualityControl: 1,
+  RequestInitialSettings: 7,
   UIInteraction: 50,
   Command: 51,
   KeyDown: 60,
   KeyUp: 61,
-  MouseMove: 72,
-  MouseDown: 73,
-  MouseUp: 74,
+  MouseEnter: 70,
+  MouseLeave: 71,
+  MouseDown: 72,
+  MouseUp: 73,
+  MouseMove: 74,
   MouseWheel: 75,
   Response: 1,
 } as const;
@@ -131,11 +135,27 @@ export function PixelStreamingViewer({
 
   // Forward editorial Next.js triggers into Unreal Engine 5 over WebRTC DataChannel
   useEffect(() => {
-    if (enterTrigger > 0) emitUIInteraction({ action: "enter" });
+    if (enterTrigger > 0) {
+      emitUIInteraction({ action: "enter" });
+      onRoomRef.current("Recorrido UE5 RTX", false);
+      // Smoothly walk forward into the vestibule when clicking "Cruzar el umbral"
+      const dc = dcRef.current;
+      if (dc && dc.readyState === "open") {
+        dc.send(new Uint8Array([PS_OPCODE.KeyDown, 87, 0]).buffer);
+        window.setTimeout(() => {
+          if (dc.readyState === "open") {
+            dc.send(new Uint8Array([PS_OPCODE.KeyUp, 87]).buffer);
+          }
+        }, 1250);
+      }
+    }
   }, [enterTrigger, emitUIInteraction]);
 
   useEffect(() => {
-    if (patioTrigger > 0) emitUIInteraction({ action: "patio" });
+    if (patioTrigger > 0) {
+      emitUIInteraction({ action: "patio" });
+      onRoomRef.current("El patio exterior", true);
+    }
   }, [patioTrigger, emitUIInteraction]);
 
   useEffect(() => {
@@ -184,11 +204,23 @@ export function PixelStreamingViewer({
       );
       pcRef.current = pc;
 
+      const videoStream = new MediaStream();
       pc.ontrack = (event) => {
-        if (videoRef.current && event.streams[0]) {
-          videoRef.current.srcObject = event.streams[0];
-          videoRef.current.play().catch(() => {});
+        // Pixel Streaming 2 sends video and audio in separate MediaStreams.
+        // Only attach the VIDEO track to <video> so an incoming audio track never overwrites srcObject!
+        if (event.track.kind !== "video") return;
+        const vid = videoRef.current;
+        if (!vid) return;
+        const stream =
+          event.streams && event.streams[0] && event.streams[0].id !== "probator"
+            ? event.streams[0]
+            : (videoStream.addTrack(event.track), videoStream);
+        if (vid.srcObject !== stream) {
+          vid.srcObject = stream;
         }
+        vid.defaultMuted = true;
+        vid.muted = true;
+        vid.play().catch(() => {});
       };
 
       pc.onicecandidate = (event) => {
@@ -222,6 +254,9 @@ export function PixelStreamingViewer({
           connectedOnce = true;
           window.clearTimeout(fallbackTimer);
           updateStatus("connected");
+          // Request initial settings & quality control per Pixel Streaming 2 protocol
+          dc.send(new Uint8Array([PS_OPCODE.RequestInitialSettings]).buffer);
+          dc.send(new Uint8Array([PS_OPCODE.RequestQualityControl]).buffer);
           sendResolution();
         };
         dc.onmessage = (ev) => {
@@ -250,15 +285,18 @@ export function PixelStreamingViewer({
         };
       };
 
+      // In Pixel Streaming 2 default flow UE5 is the offerer and creates the SCTP data channel;
+      // do not pre-create a competing data channel before setRemoteDescription(offer).
       pc.ondatachannel = (ev) => bindDataChannel(ev.channel);
-      bindDataChannel(pc.createDataChannel("cirrus", { ordered: true }));
       return pc;
     };
 
     ws.onmessage = async (event) => {
       try {
         const msg = JSON.parse(String(event.data));
-        if (msg.type === "config") {
+        if (msg.type === "ping") {
+          ws.send(JSON.stringify({ type: "pong", time: msg.time }));
+        } else if (msg.type === "config") {
           setupPeerConnection(msg.peerConnectionOptions);
           // Request list of streams (Pixel Streaming 2)
           ws.send(JSON.stringify({ type: "listStreamers" }));
@@ -268,10 +306,17 @@ export function PixelStreamingViewer({
           }
         } else if (msg.type === "offer") {
           const pc = pcRef.current ?? setupPeerConnection();
-          await pc.setRemoteDescription(new RTCSessionDescription(msg));
+          await pc.setRemoteDescription(
+            new RTCSessionDescription({ type: "offer", sdp: msg.sdp })
+          );
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
-          ws.send(JSON.stringify(answer));
+          ws.send(
+            JSON.stringify({
+              type: "answer",
+              sdp: pc.localDescription?.sdp ?? answer.sdp,
+            })
+          );
         } else if (msg.type === "iceCandidate" && msg.candidate && pcRef.current) {
           await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.candidate));
         }
@@ -306,6 +351,9 @@ export function PixelStreamingViewer({
       if (!activeRef.current) return;
       const dc = dcRef.current;
       if (!dc || dc.readyState !== "open") return;
+      if (e.key === "w" || e.key === "W" || e.key === "ArrowUp") {
+        onRoomRef.current("Recorrido UE5 RTX", false);
+      }
       const buf = new Uint8Array([PS_OPCODE.KeyDown, e.keyCode & 0xff, e.repeat ? 1 : 0]);
       dc.send(buf.buffer);
     };
