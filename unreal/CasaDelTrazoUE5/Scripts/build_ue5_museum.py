@@ -39,6 +39,7 @@ CC0_DEST = "/Game/PhotogrammetryCC0"
 ART_DEST = "/Game/Artworks"
 TEX_DEST = "/Game/Textures"
 MAT_DEST = "/Game/Materials"
+BP_DEST = "/Game/Blueprints"
 
 ARTWORK_SPECS = [
     ("01", "01-raices-que-permanecen.jpg", (-55.0, -842.0, 185.0), 0.0, 1116, 846),
@@ -837,9 +838,69 @@ def create_raytraced_glass_material():
     return mat
 
 
+def create_or_load_bp(bp_name, parent_class):
+    bp_path = f"{BP_DEST}/{bp_name}"
+    if unreal.EditorAssetLibrary.does_asset_exist(bp_path):
+        return unreal.EditorAssetLibrary.load_asset(bp_path)
+    factory = unreal.BlueprintFactory()
+    factory.set_editor_property("parent_class", parent_class)
+    return unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        bp_name, BP_DEST, unreal.Blueprint, factory
+    )
+
+
+def build_gallery_visitor_blueprints():
+    """Build floor-locked eye-height (Z=162cm) visitor pawn & pitch-clamped camera so WASD never flies into ceiling/floor!"""
+    # 1. Pitch-clamped architectural camera manager (-38°..+38°, clean 82° FOV)
+    bp_cam = create_or_load_bp("BP_GalleryCameraManager", unreal.PlayerCameraManager)
+    cam_cdo = unreal.get_default_object(bp_cam.generated_class())
+    safe_set(cam_cdo, "view_pitch_min", -38.0)
+    safe_set(cam_cdo, "view_pitch_max", 38.0)
+    safe_set(cam_cdo, "default_fov", 82.0)
+    unreal.BlueprintEditorLibrary.compile_blueprint(bp_cam)
+    unreal.EditorAssetLibrary.save_asset(f"{BP_DEST}/BP_GalleryCameraManager")
+
+    # 2. PlayerController wired to BP_GalleryCameraManager
+    bp_pc = create_or_load_bp("BP_GalleryPlayerController", unreal.PlayerController)
+    pc_cdo = unreal.get_default_object(bp_pc.generated_class())
+    safe_set(pc_cdo, "player_camera_manager_class", bp_cam.generated_class())
+    unreal.BlueprintEditorLibrary.compile_blueprint(bp_pc)
+    unreal.EditorAssetLibrary.save_asset(f"{BP_DEST}/BP_GalleryPlayerController")
+
+    # 3. Eye-height horizontal-plane locked DefaultPawn (Z locked strictly at 162cm!)
+    bp_pawn = create_or_load_bp("BP_GalleryVisitor", unreal.DefaultPawn)
+    pawn_cdo = unreal.get_default_object(bp_pawn.generated_class())
+    safe_set(pawn_cdo, "base_turn_rate", 36.0)
+    safe_set(pawn_cdo, "base_look_up_rate", 24.0)
+    mv = pawn_cdo.get_editor_property("movement_component")
+    if mv:
+        safe_set(mv, "constrain_to_plane", True)
+        safe_set(mv, "snap_to_plane_at_start", True)
+        safe_set(mv, "plane_constraint_normal", unreal.Vector(0.0, 0.0, 1.0))
+        safe_set(mv, "plane_constraint_origin", unreal.Vector(0.0, 0.0, 162.0))
+        safe_set(mv, "max_speed", 460.0)
+        safe_set(mv, "acceleration", 1600.0)
+        safe_set(mv, "deceleration", 2600.0)
+    unreal.BlueprintEditorLibrary.compile_blueprint(bp_pawn)
+    unreal.EditorAssetLibrary.save_asset(f"{BP_DEST}/BP_GalleryVisitor")
+
+    # 4. GameModeBase using BP_GalleryVisitor + BP_GalleryPlayerController
+    bp_gm = create_or_load_bp("BP_GalleryGameMode", unreal.GameModeBase)
+    gm_cdo = unreal.get_default_object(bp_gm.generated_class())
+    safe_set(gm_cdo, "default_pawn_class", bp_pawn.generated_class())
+    safe_set(gm_cdo, "player_controller_class", bp_pc.generated_class())
+    unreal.BlueprintEditorLibrary.compile_blueprint(bp_gm)
+    unreal.EditorAssetLibrary.save_asset(f"{BP_DEST}/BP_GalleryGameMode")
+
+    unreal.log("[CasaDelTrazo] Built floor-locked eye-height BP_GalleryVisitor (Z=162cm, Pitch ±38°) & BP_GalleryGameMode!")
+    return bp_gm
+
+
 def build_level():
     actor_sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     world = unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
+    bp_gm = build_gallery_visitor_blueprints()
+    safe_set(world.get_world_settings(), "default_game_mode", bp_gm.generated_class())
 
     # Build all self-contained 2K PBR + SingleLayerWater + Puddle-Mask Slate + Mossy Granite materials!
     pbr_mats = {
