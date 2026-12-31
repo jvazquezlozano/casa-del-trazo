@@ -905,12 +905,14 @@ def build_level():
                 if "twig" in str(smat.material_slot_name).lower():
                     fm.set_material(s_i, fir_twig_mat)
             disable_nanite_full_res(fm)
-        # Keep the center roofline clean against the golden sky like 6ab12de0.jpeg;
-        # tuck PNW evergreens softly behind the far-right & far-left sakura wings only.
+        # Place PNW conifers strictly OUTSIDE the entire museum footprint (X in [-920..+1160], Y in [-3300..0])
+        # so zero trunks or branches ever enter Sala I, II, or III!
         for f_i, (fx, fy, fz, fsc, frot) in enumerate([
-            (-1850, -1100, -180, 1.05, 28),
-            (1180, -1200, -180, 1.05, 195),
-            (1680, -950, -160, 1.15, 298),
+            (-1850, -900, -140, 1.05, 28),
+            (-1650, -2100, -140, 1.15, 118),
+            (1750, -950, -140, 1.10, 205),
+            (1700, -2150, -140, 1.15, 298),
+            (320, -3950, -120, 1.25, 64),
         ]):
             a = actor_sub.spawn_actor_from_object(
                 fir_meshes[f_i % len(fir_meshes)],
@@ -969,19 +971,19 @@ def build_level():
         sp.set_actor_label(f"Spot_Art_{idx}")
         sc = sp.get_component_by_class(unreal.SpotLightComponent)
         safe_set(sc, "intensity_units", unreal.LightUnits.LUMENS)
-        sc.set_intensity(680.0 if idx in ("01", "15", "16") else 620.0)
+        sc.set_intensity(680.0 if idx in ("01", "15", "16") else 560.0)
         safe_set(sc, "use_temperature", True)
-        safe_set(sc, "temperature", 3000.0)
-        safe_set(sc, "outer_cone_angle", 40.0)
-        safe_set(sc, "inner_cone_angle", 18.0)
-        safe_set(sc, "source_radius", 8.0)
+        safe_set(sc, "temperature", 3450.0)
+        safe_set(sc, "outer_cone_angle", 42.0)
+        safe_set(sc, "inner_cone_angle", 20.0)
+        safe_set(sc, "source_radius", 12.0)
 
     for sname, loc, sw, sh, inten, temp in [
-        ("RectLight_Vestibule_WarmGlow", (0.0, -320.0, 415.0), 340.0, 520.0, 620.0, 3000.0),
-        ("RectLight_Vestibule_DoorWash", (0.0, -680.0, 410.0), 420.0, 320.0, 480.0, 3050.0),
-        ("RectLight_Skylight_Sala1", (-370.0, -1235.0, 452.0), 460.0, 220.0, 1400.0, 5000.0),
-        ("RectLight_Skylight_Sala2", (630.0, -1420.0, 488.0), 620.0, 760.0, 2100.0, 5000.0),
-        ("RectLight_Skylight_Sala3", (550.0, -2735.0, 494.0), 620.0, 660.0, 1900.0, 5000.0),
+        ("RectLight_Vestibule_WarmGlow", (0.0, -320.0, 415.0), 340.0, 520.0, 580.0, 3400.0),
+        ("RectLight_Vestibule_DoorWash", (0.0, -680.0, 410.0), 420.0, 320.0, 460.0, 3450.0),
+        ("RectLight_Skylight_Sala1", (-370.0, -1235.0, 452.0), 460.0, 220.0, 1350.0, 5200.0),
+        ("RectLight_Skylight_Sala2", (630.0, -1420.0, 488.0), 620.0, 760.0, 1900.0, 5200.0),
+        ("RectLight_Skylight_Sala3", (550.0, -2735.0, 494.0), 620.0, 660.0, 1750.0, 5200.0),
     ]:
         rl = actor_sub.spawn_actor_from_class(
             unreal.RectLight,
@@ -1020,10 +1022,18 @@ def build_level():
     safe_set(settings, "auto_exposure_method", unreal.AutoExposureMethod.AEM_HISTOGRAM)
     safe_set(settings, "override_auto_exposure_bias", True)
     safe_set(settings, "auto_exposure_bias", 0.05)
+    safe_set(settings, "override_auto_exposure_min_brightness", True)
+    safe_set(settings, "auto_exposure_min_brightness", 0.35)
+    safe_set(settings, "override_auto_exposure_max_brightness", True)
+    safe_set(settings, "auto_exposure_max_brightness", 2.8)
+    safe_set(settings, "override_auto_exposure_speed_up", True)
+    safe_set(settings, "auto_exposure_speed_up", 1.5)
+    safe_set(settings, "override_auto_exposure_speed_down", True)
+    safe_set(settings, "auto_exposure_speed_down", 1.0)
     safe_set(settings, "override_lumen_final_gather_quality", True)
-    safe_set(settings, "lumen_final_gather_quality", 4.0)
+    safe_set(settings, "lumen_final_gather_quality", 2.0)
     safe_set(settings, "override_lumen_reflection_quality", True)
-    safe_set(settings, "lumen_reflection_quality", 4.0)
+    safe_set(settings, "lumen_reflection_quality", 2.0)
     safe_set(settings, "override_bloom_intensity", True)
     safe_set(settings, "bloom_intensity", 0.14)
     safe_set(ppv, "settings", settings)
