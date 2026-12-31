@@ -66,8 +66,10 @@ ARTWORK_SPECS = [
 PBR_MATERIAL_SPECS = {
     "Mat_Shou_Sugi_Ban": ("M_ShouSugiBan", "T_ShouSugiBan", 0.10, 0.60, 0.88, 0.30, "wall", 170.0),
     "Mat_Board_Formed_Concrete": ("M_BoardFormedConcrete", "T_BoardConcrete", 0.90, 0.66, 0.92, 0.32, "wall", 210.0),
-    "Mat_Travertine_Stucco": ("M_TravertinePlaster", "T_TravertinePlaster", 0.92, 0.74, 0.94, 0.26, "wall", 155.0),
-    "Mat_Polished_Limestone_Floor": ("M_HonedLimestone", "T_HonedLimestone", 0.82, 0.18, 0.38, 0.50, "floor", 200.0),
+    # Architectural museum matte warm-graphite grey plaster (high-contrast luxury gallery walls!)
+    "Mat_Travertine_Stucco": ("M_TravertinePlaster", "T_TravertinePlaster", 0.36, 0.76, 0.94, 0.24, "wall", 155.0),
+    # Tactile brushed light mineral limestone floor catching skylight & gallery spotlights
+    "Mat_Polished_Limestone_Floor": ("M_HonedLimestone", "T_HonedLimestone", 0.72, 0.38, 0.66, 0.38, "floor", 165.0),
     "Mat_Cedar_Timber": ("M_CedarTimber", "T_CedarTimber", 0.56, 0.40, 0.68, 0.40, "floor", 190.0),
     "Mat_Moss_Pebble": ("M_RiverPebbles", "T_RiverPebbles", 0.38, 0.38, 0.74, 0.45, "floor", 140.0),
     "Mat_Sakura_Bark": ("M_SakuraBark", "T_SakuraBark", 0.44, 0.78, 0.96, 0.25, None, 100.0),
@@ -356,11 +358,11 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
             mel.connect_material_expressions(uv_node, "", s_alb, "UVs")
         src_col = s_alb
         src_pin = "RGB"
-        # Keep Travertine Plaster & Honed Limestone clean warm-neutral mineral stone (not muddy orange)
-        if mat_name in ("M_TravertinePlaster", "M_HonedLimestone", "M_BoardFormedConcrete"):
+        # Architectural mineral desaturation: sleek warm-graphite museum walls, charcoal ceiling & light mineral stone floor
+        if mat_name in ("M_TravertinePlaster", "M_HonedLimestone", "M_BoardFormedConcrete", "M_AcousticPlaster"):
             desat = mel.create_material_expression(mat, unreal.MaterialExpressionDesaturation, -440, -260)
             c_des = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -580, -340)
-            c_des.r = 0.48 if mat_name == "M_TravertinePlaster" else 0.55
+            c_des.r = 0.88 if mat_name in ("M_TravertinePlaster", "M_AcousticPlaster") else 0.75
             mel.connect_material_expressions(s_alb, "RGB", desat, "")
             mel.connect_material_expressions(c_des, "", desat, "Fraction")
             src_col = desat
@@ -934,8 +936,9 @@ def build_level():
     pbr_mats["Mat_Basalt_Curb"] = create_simple_pbr_mat(
         "M_BasaltCurbWet", (0.045, 0.046, 0.048, 1.0), rough=0.58, metal=0.0, force_rebuild=True
     )
+    # Deep matte architectural charcoal coffered ceiling framing the bright museum skylights!
     pbr_mats["Mat_Acoustic_Plaster_Ceiling"] = build_pbr_material(
-        "M_AcousticPlaster", "T_TravertinePlaster", 1.02, 0.84, 0.96, 0.22, "floor", 190.0
+        "M_AcousticPlaster", "T_TravertinePlaster", 0.055, 0.86, 0.96, 0.18, "floor", 180.0
     )
     pbr_mats["Mat_Skylight_Diffuser"] = create_simple_pbr_mat(
         "M_SkylightDiffuser", (0.86, 0.84, 0.80, 1.0), rough=0.22, metal=0.0, force_rebuild=True
