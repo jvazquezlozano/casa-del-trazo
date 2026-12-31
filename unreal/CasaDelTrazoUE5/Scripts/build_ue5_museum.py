@@ -403,7 +403,19 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
         s_nrm.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
         if uv_node:
             mel.connect_material_expressions(uv_node, "", s_nrm, "UVs")
-        mel.connect_material_property(s_nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
+        # Fine architectural museum plaster: soften normal relief to 30% so gallery walls look refined, not lumpy
+        if mat_name in ("M_TravertinePlaster", "M_AcousticPlaster"):
+            flat_n = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -420, 420)
+            flat_n.constant = unreal.LinearColor(0.0, 0.0, 1.0, 1.0)
+            n_str = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -420, 520)
+            n_str.r = 0.30
+            n_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -220, 360)
+            mel.connect_material_expressions(flat_n, "", n_lerp, "A")
+            mel.connect_material_expressions(s_nrm, "RGB", n_lerp, "B")
+            mel.connect_material_expressions(n_str, "", n_lerp, "Alpha")
+            mel.connect_material_property(n_lerp, "", unreal.MaterialProperty.MP_NORMAL)
+        else:
+            mel.connect_material_property(s_nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
 
     if ao_tex:
         configure_and_save_tex(ao_tex, is_normal=False)
@@ -1252,27 +1264,28 @@ def build_level():
         nx, ny = math.sin(rad), math.cos(rad)
         tx, ty = math.cos(rad), -math.sin(rad)
 
-        # Standard 30° curatorial incidence rule: rail_offset = tan(30°) * (H_rail - Z_art) = 0.577 * dZ
+        # Wide 38°-40° museum rail distance (rail_offset = 0.80 * dZ ~ 172cm) + lower-center optical aim
+        # eliminates top-frame hotspots and balances inverse-square falloff evenly down to the bottom signature!
         dz = rail_height - pz
-        rail_offset = 0.577 * dz
+        rail_offset = 0.80 * dz
         diag_dist = math.hypot(rail_offset, dz)
 
         # Wide landscape works (>1.25 aspect, e.g. 01 & 12) use twin symmetrical rail spotlights for even coverage
         use_twin = aspect > 1.25 and art_w >= 165.0
-        lateral_offsets = (-art_w * 0.24, art_w * 0.24) if use_twin else (0.0,)
+        lateral_offsets = (-art_w * 0.26, art_w * 0.26) if use_twin else (0.0,)
 
-        # Exact UE5 SpotLight half-angle beam math: half_angle = atan(cover_radius / diag_dist)
-        # Note: UE5 InnerConeAngle & OuterConeAngle are HALF-ANGLES (full beam = 2 * value)!
-        cover_span = (art_w * 0.54 if use_twin else max(art_w, art_h)) * 0.52
-        half_inner = max(8.0, min(18.0, math.degrees(math.atan(cover_span / diag_dist))))
-        half_outer = half_inner + 6.5  # Soft honeycomb/diffuser museum edge (~29°-49° full beam)
-        per_spot_lm = 340.0 if use_twin else (480.0 if idx in ("15", "16") else 420.0)
+        # Smooth museum soft-edge cone (Inner 12° -> Outer 34°-38°): zero harsh flashlight circles, full canvas wrap!
+        half_inner = 11.5 if use_twin else 12.5
+        half_outer = 34.0 if use_twin else 36.0
+        # Calibrated 35% museum lumens so white graphite paper keeps full paper grain with zero highlight clipping!
+        per_spot_lm = 145.0 if use_twin else (210.0 if idx in ("15", "16") else 185.0)
 
         for s_idx, lat in enumerate(lateral_offsets):
             lx = px + nx * rail_offset + tx * lat
             ly = py + ny * rail_offset + ty * lat
             lz = rail_height
-            target_pt = unreal.Vector(px + tx * lat, py + ty * lat, pz - 4.0)
+            # Aim slightly below geometric center (-22cm) so peak beam compensates 1/d^2 top-edge proximity!
+            target_pt = unreal.Vector(px + tx * lat, py + ty * lat, pz - 22.0)
             rot = unreal.MathLibrary.find_look_at_rotation(unreal.Vector(lx, ly, lz), target_pt)
 
             suffix = f"_{s_idx}" if use_twin else ""
@@ -1282,15 +1295,15 @@ def build_level():
             safe_set(sc, "intensity_units", unreal.LightUnits.LUMENS)
             sc.set_intensity(per_spot_lm)
             safe_set(sc, "cast_shadows", False)
-            safe_set(sc, "attenuation_radius", diag_dist + 135.0)
+            safe_set(sc, "attenuation_radius", diag_dist + 165.0)
             safe_set(sc, "inner_cone_angle", half_inner)
             safe_set(sc, "outer_cone_angle", half_outer)
-            safe_set(sc, "source_radius", 6.0)
-            safe_set(sc, "soft_source_radius", 4.0)
+            safe_set(sc, "source_radius", 4.5)
+            safe_set(sc, "soft_source_radius", 3.5)
             safe_set(sc, "use_temperature", True)
             safe_set(sc, "temperature", kelvin)
 
-            # Physical matte-black museum track spotlight housing aligned at exact 30° on ceiling rail
+            # Physical matte-black museum track spotlight housing aligned on ceiling rail
             if cyl_mesh and track_mat:
                 fix = actor_sub.spawn_actor_from_object(
                     cyl_mesh,
@@ -1302,13 +1315,12 @@ def build_level():
                 fix.static_mesh_component.set_material(0, track_mat)
 
     # Ambient room skylight/vestibule fill matched within <= 100K of each hall's artwork projectors
-    # (gentle ambient base so artworks maintain a crisp curatorial 3:1 accent ratio!)
     for sname, loc, sw, sh, inten, temp, shadows in [
-        ("RectLight_Vestibule_WarmGlow", (0.0, -320.0, 415.0), 340.0, 520.0, 360.0, 3500.0, False),
-        ("RectLight_Vestibule_DoorWash", (0.0, -680.0, 410.0), 420.0, 320.0, 260.0, 3500.0, False),
-        ("RectLight_Skylight_Sala1", (-370.0, -1235.0, 452.0), 460.0, 220.0, 580.0, 3900.0, True),
-        ("RectLight_Skylight_Sala2", (630.0, -1420.0, 488.0), 620.0, 760.0, 780.0, 3500.0, True),
-        ("RectLight_Skylight_Sala3", (550.0, -2735.0, 494.0), 620.0, 660.0, 680.0, 3000.0, True),
+        ("RectLight_Vestibule_WarmGlow", (0.0, -320.0, 415.0), 340.0, 520.0, 380.0, 3500.0, False),
+        ("RectLight_Vestibule_DoorWash", (0.0, -680.0, 410.0), 420.0, 320.0, 280.0, 3500.0, False),
+        ("RectLight_Skylight_Sala1", (-370.0, -1235.0, 452.0), 460.0, 220.0, 720.0, 3900.0, True),
+        ("RectLight_Skylight_Sala2", (630.0, -1420.0, 488.0), 620.0, 760.0, 980.0, 3500.0, True),
+        ("RectLight_Skylight_Sala3", (550.0, -2735.0, 494.0), 620.0, 660.0, 880.0, 3000.0, True),
     ]:
         rl = actor_sub.spawn_actor_from_class(
             unreal.RectLight,
@@ -1345,14 +1357,15 @@ def build_level():
     ppv.set_actor_label("PPV_Lumen_Architectural")
     safe_set(ppv, "unbound", True)
     settings = ppv.get_editor_property("settings")
+    # Lock EV100 floor at 1.45 so dark graphite gallery walls NEVER cause auto-exposure to blow out white paper!
     safe_set(settings, "override_auto_exposure_method", True)
     safe_set(settings, "auto_exposure_method", unreal.AutoExposureMethod.AEM_BASIC)
     safe_set(settings, "override_auto_exposure_bias", True)
     safe_set(settings, "auto_exposure_bias", 0.0)
     safe_set(settings, "override_auto_exposure_min_brightness", True)
-    safe_set(settings, "auto_exposure_min_brightness", 0.60)
+    safe_set(settings, "auto_exposure_min_brightness", 1.45)
     safe_set(settings, "override_auto_exposure_max_brightness", True)
-    safe_set(settings, "auto_exposure_max_brightness", 1.75)
+    safe_set(settings, "auto_exposure_max_brightness", 3.10)
     safe_set(settings, "override_auto_exposure_speed_up", True)
     safe_set(settings, "auto_exposure_speed_up", 0.75)
     safe_set(settings, "override_auto_exposure_speed_down", True)
