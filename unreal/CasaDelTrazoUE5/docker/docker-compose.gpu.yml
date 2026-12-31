@@ -1,0 +1,32 @@
+# Production GPU Server Stack for Casa del Trazo (UE5 Lumen/Nanite + Pixel Streaming 2)
+# Requires NVIDIA Container Toolkit on the GPU host (RTX 4090 / 5070 Ti / L4 / L40S / A10G)
+services:
+  signalling:
+    image: ghcr.io/epicgames/pixel-streaming-signalling-server:5.5
+    restart: unless-stopped
+    ports:
+      - "8888:80"
+      - "8889:8888"
+    command:
+      - "--serve"
+      - "--http_root=/app/www"
+      - "--player_port=80"
+      - "--streamer_port=8888"
+      - "--public_ip=${PUBLIC_GPU_IP:-127.0.0.1}"
+
+  ue5-museum:
+    build:
+      context: .
+      dockerfile: Dockerfile.gpu-server
+    restart: unless-stopped
+    depends_on:
+      - signalling
+    environment:
+      - SIGNAL_URL=ws://signalling:8888
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

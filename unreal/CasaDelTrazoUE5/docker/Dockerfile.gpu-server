@@ -1,0 +1,13 @@
+# Casa del Trazo — Production GPU Server Image (Unreal Engine 5 + Pixel Streaming 2 + NVIDIA NVENC/Vulkan)
+# Deployable on RunPod, AWS G5/G6 (A10G / L4 / L40S), Vast.ai, or dedicated Linux RTX server.
+FROM ghcr.io/epicgames/unreal-engine:runtime-pixel-streaming
+
+ENV NVIDIA_VISIBLE_DEVICES=all
+ENV NVIDIA_DRIVER_CAPABILITIES=all
+ENV SIGNAL_URL=ws://signalling:8889
+
+WORKDIR /app/CasaDelTrazo
+COPY --chown=ue4:ue4 ../PackagedLinux/ /app/CasaDelTrazo/
+
+USER ue4
+ENTRYPOINT ["/bin/bash", "-lc", "./CasaDelTrazoUE5.sh -RenderOffScreen -Vulkan -ResX=1920 -ResY=1080 -PixelStreamingURL=${SIGNAL_URL} -PixelStreamingEncoderCodec=H264 -PixelStreamingWebRTCFps=60 -Unattended"]

@@ -5,6 +5,10 @@ import { ARTWORKS, type Artwork } from "@/data/artworks";
 import { Header } from "@/components/Header";
 import { SakuraCanvas } from "@/components/SakuraCanvas";
 import { VirtualMuseum3D } from "@/components/VirtualMuseum3D";
+import {
+  PixelStreamingViewer,
+  type StreamConnectionState,
+} from "@/components/PixelStreamingViewer";
 import { ArtworkModal } from "@/components/ArtworkModal";
 import { IndexDrawer } from "@/components/IndexDrawer";
 import { ContactRoom } from "@/components/ContactRoom";
@@ -20,6 +24,23 @@ export function VirtualGallery() {
   const [selectedArtwork, setSelectedArtwork] = useState<Artwork | null>(null);
   const [indexOpen, setIndexOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+
+  // Unreal Engine 5 Pixel Streaming 2 GPU server support (env NEXT_PUBLIC_PIXEL_STREAMING_URL or ?stream=ws://...)
+  const [streamUrl, setStreamUrl] = useState<string | null>(null);
+  const [usePixelStreaming, setUsePixelStreaming] = useState(false);
+  const [streamStatus, setStreamStatus] =
+    useState<StreamConnectionState>("fallback");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const queryStream = params.get("stream");
+    const envStream = process.env.NEXT_PUBLIC_PIXEL_STREAMING_URL || null;
+    const resolved = queryStream || envStream;
+    if (resolved) {
+      setStreamUrl(resolved);
+      setUsePixelStreaming(true);
+    }
+  }, []);
 
   const sakuraProgressRef = useRef(0);
   const overlayOpen = selectedArtwork !== null || indexOpen || contactOpen;
@@ -94,21 +115,40 @@ export function VirtualGallery() {
     <div className="relative h-screen w-screen overflow-hidden bg-[#0E0E0D] text-[#F4F1EA]">
       <div aria-hidden="true" className="film-grain" />
 
-      {/* Unified 3D World: Exterior Patio -> Open Glass Doors -> Vestibule (Painting 01) -> Right L-Turn Corridor */}
+      {/* Unified 3D World: Unreal Engine 5 Pixel Streaming 2 (RTX GPU Server) with automatic local WebGL fallback */}
       <div className="fixed inset-0 z-10">
-        <VirtualMuseum3D
-          active={!overlayOpen}
-          focusArtworkId={focusArtworkId}
-          enterTrigger={enterTrigger}
-          patioTrigger={patioTrigger}
-          onInspectArtwork={(work) => setSelectedArtwork(work)}
-          onFocusedChange={(work) => setFocusedArtwork(work)}
-          onRoomChange={(room, exterior) => {
-            setRoomLabel(room);
-            setIsExterior(exterior);
-            sakuraProgressRef.current = exterior ? 0 : 1;
-          }}
-        />
+        {usePixelStreaming && streamUrl ? (
+          <PixelStreamingViewer
+            signallingUrl={streamUrl}
+            active={!overlayOpen}
+            focusArtworkId={focusArtworkId}
+            enterTrigger={enterTrigger}
+            patioTrigger={patioTrigger}
+            onInspectArtwork={(work) => setSelectedArtwork(work)}
+            onFocusedChange={(work) => setFocusedArtwork(work)}
+            onRoomChange={(room, exterior) => {
+              setRoomLabel(room);
+              setIsExterior(exterior);
+              sakuraProgressRef.current = exterior ? 0 : 1;
+            }}
+            onStatusChange={setStreamStatus}
+            onFallbackToWebGL={() => setUsePixelStreaming(false)}
+          />
+        ) : (
+          <VirtualMuseum3D
+            active={!overlayOpen}
+            focusArtworkId={focusArtworkId}
+            enterTrigger={enterTrigger}
+            patioTrigger={patioTrigger}
+            onInspectArtwork={(work) => setSelectedArtwork(work)}
+            onFocusedChange={(work) => setFocusedArtwork(work)}
+            onRoomChange={(room, exterior) => {
+              setRoomLabel(room);
+              setIsExterior(exterior);
+              sakuraProgressRef.current = exterior ? 0 : 1;
+            }}
+          />
+        )}
       </div>
 
       {/* Live Sakura Petals Overlay (fades out automatically as you cross into the vestibule) */}
@@ -193,6 +233,19 @@ export function VirtualGallery() {
                 >
                   Contacto
                 </button>
+                {streamUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setUsePixelStreaming((v) => !v)}
+                    className="rounded-full border border-[#C8A96A]/45 bg-[#0E0E0D]/75 px-3.5 py-1.5 text-[10px] uppercase tracking-[0.18em] text-[#C8A96A] transition-colors hover:bg-[#C8A96A]/15"
+                  >
+                    {usePixelStreaming && streamStatus === "connected"
+                      ? "● UE5 RTX Lumen"
+                      : usePixelStreaming
+                      ? "Conectando UE5…"
+                      : "Activar UE5 RTX ↗"}
+                  </button>
+                )}
               </div>
             </div>
 
