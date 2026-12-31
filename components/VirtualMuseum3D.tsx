@@ -20,7 +20,7 @@ interface PaintingPlacement {
   viewYaw: number;
 }
 
-const EYE_HEIGHT = 1.66;
+const EYE_HEIGHT = 1.64;
 const HALL_H = 4.2;
 
 /**
@@ -102,9 +102,9 @@ export const PLACEMENTS = buildPlacements();
  * Sala III Cubismo y Oro (09, 14, 15 Carmen, 16 Ángel de oro)
  */
 const WALK_PATH = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0.0, EYE_HEIGHT, 11.2), // 0.00: Exact 6ab12de0.jpeg Patio Hero view
-  new THREE.Vector3(0.0, EYE_HEIGHT, 4.0), // Approaching open glass doors
-  new THREE.Vector3(-0.3, EYE_HEIGHT, -2.5), // Crossing threshold into Vestibule
+  new THREE.Vector3(0.0, EYE_HEIGHT, 15.6), // 0.00: Exact 6ab12de0.jpeg Patio Hero view (both sakura trunks, islands & tiered pools!)
+  new THREE.Vector3(0.0, EYE_HEIGHT, 6.6), // Approaching open glass doors along wet slate walkway
+  new THREE.Vector3(-0.25, EYE_HEIGHT, -1.8), // Crossing threshold into Vestibule
   new THREE.Vector3(-0.6, EYE_HEIGHT, -4.6), // Facing Hero Painting 01
   new THREE.Vector3(-5.6, EYE_HEIGHT, -5.2), // Left Glass Pavilion (02 & 06)
   new THREE.Vector3(-7.25, EYE_HEIGHT, -8.6), // Passing around monolithic wall into Graphite Chamber
@@ -120,6 +120,80 @@ const WALK_PATH = new THREE.CatmullRomCurve3([
   new THREE.Vector3(5.5, EYE_HEIGHT, -25.8), // Expanding into Sala III (09 Cristo, 14 Mona Lisa)
   new THREE.Vector3(5.5, EYE_HEIGHT, -29.0), // Finale facing 15 Carmen & 16 Ángel de oro
 ]);
+
+function createExteriorPoolsGeometry(): THREE.BufferGeometry {
+  // Unified plane spanning both left & right exterior obsidian reflecting pools (weir & walkway rise cleanly above!)
+  const g = new THREE.PlaneGeometry(29.8, 11.25);
+  return g;
+}
+
+function createWalkwayReflectorShape(): THREE.Shape {
+  // Matches Patio_Walkway_Main + Bridge + Foreground Apron footprint (Shape (sx, sy) rotated -PI/2 -> Three (sx, y, -sy))
+  const s = new THREE.Shape();
+  s.moveTo(-2.4, 0.0);
+  s.lineTo(2.4, 0.0);
+  s.lineTo(2.4, -7.42);
+  s.lineTo(3.42, -7.42);
+  s.lineTo(3.42, -10.52);
+  s.lineTo(15.2, -10.52);
+  s.lineTo(15.2, -18.8);
+  s.lineTo(-15.2, -18.8);
+  s.lineTo(-15.2, -10.52);
+  s.lineTo(-3.42, -10.52);
+  s.lineTo(-3.42, -7.42);
+  s.lineTo(-2.4, -7.42);
+  s.closePath();
+  return s;
+}
+
+function createWaterGlazeTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "rgba(10, 11, 10, 0.24)";
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle dark-water horizontal wind micro-ripples
+  for (let i = 0; i < 180; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const rw = 18 + Math.random() * 58;
+    const rh = 1.2 + Math.random() * 2.2;
+    const g = ctx.createRadialGradient(x, y, 0.5, x, y, rw * 0.5);
+    g.addColorStop(0, "rgba(240, 224, 200, 0.07)");
+    g.addColorStop(1, "rgba(240, 224, 200, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - rw * 0.5, y - rh, rw, rh * 2);
+  }
+
+  // Crisp fallen pale-pink & ivory sakura petals floating on the dark mirror pools
+  for (let i = 0; i < 95; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const rx = 1.8 + Math.random() * 2.4;
+    const ry = 1.1 + Math.random() * 1.6;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.random() * Math.PI * 2);
+    ctx.fillStyle =
+      Math.random() > 0.4
+        ? "rgba(248, 224, 232, 0.88)"
+        : "rgba(235, 196, 208, 0.82)";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(7, 4);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 function createInteriorFloorShape(): THREE.Shape {
   // Exact 4-chamber interior footprint matching gallery.glb v4
@@ -140,9 +214,10 @@ function createInteriorFloorShape(): THREE.Shape {
 }
 
 function isWalkable(x: number, z: number): boolean {
-  // 1. Exterior Patio Walkway & Foreground Terrace Apron
-  if (x >= -1.95 && x <= 1.95 && z >= 0.0 && z <= 12.6) return true;
-  if (x >= -10.5 && x <= 10.5 && z >= 11.4 && z <= 13.6) return true;
+  // 1. Exterior Patio Walkway, Flared Bridge & Foreground Terrace Apron
+  if (x >= -2.05 && x <= 2.05 && z >= 0.0 && z <= 11.2) return true;
+  if (x >= -3.05 && x <= 3.05 && z >= 7.4 && z <= 10.7) return true;
+  if (x >= -13.0 && x <= 13.0 && z >= 10.5 && z <= 17.5) return true;
   // 2. Open Glass Pivot Doorway Threshold
   if (x >= -1.02 && x <= 1.02 && z >= -1.55 && z <= 0.65) return true;
   // 3. Front Hall (Left Glass Pavilion + Vestibule + Sala II South Apron)
@@ -459,12 +534,12 @@ export function VirtualMuseum3D({
     onRoomRef.current = onRoomChange;
   }, [onInspectArtwork, onFocusedChange, onRoomChange]);
 
-  // "Cruzar el umbral →" walks smoothly from patio (t=0) into vestibule facing straight at Painting 01 (t=0.125)
+  // "Cruzar el umbral →" walks smoothly from patio (t=0) into vestibule facing straight at Painting 01 (t=0.132)
   useEffect(() => {
     if (enterTrigger === 0) return;
     freeRoamRef.current = false;
     glideTargetRef.current = null;
-    targetScrollTRef.current = 0.125;
+    targetScrollTRef.current = 0.132;
     setHoveredTitle(null);
   }, [enterTrigger]);
 
@@ -501,10 +576,10 @@ export function VirtualMuseum3D({
     scene.fog = new THREE.FogExp2("#28201a", 0.0085);
 
     const camera = new THREE.PerspectiveCamera(
-      52,
+      47,
       container.clientWidth / container.clientHeight,
       0.1,
-      100
+      120
     );
     camera.position.copy(WALK_PATH.getPoint(0));
     camera.rotation.order = "YXZ";
@@ -628,6 +703,51 @@ export function VirtualMuseum3D({
     interiorReflector.rotation.x = -Math.PI / 2;
     interiorReflector.position.set(0, -0.002, 0);
     scene.add(interiorReflector);
+
+    // Real-time Obsidian Exterior Water Mirror Reflector (reflects pink sakura trees, facade, golden sky & interior glow!)
+    const exteriorWaterReflector = new Reflector(
+      createExteriorPoolsGeometry(),
+      {
+        clipBias: 0.003,
+        textureWidth: Math.min(1280, Math.floor(container.clientWidth * dpr)),
+        textureHeight: Math.min(1280, Math.floor(container.clientHeight * dpr)),
+        color: 0x524b42,
+        multisample: 4,
+      }
+    );
+    exteriorWaterReflector.rotation.x = -Math.PI / 2;
+    exteriorWaterReflector.position.set(0, -0.056, 5.75);
+    scene.add(exteriorWaterReflector);
+
+    const waterGlazeTex = createWaterGlazeTexture();
+    waterGlazeTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const waterGlazeOverlay = new THREE.Mesh(
+      createExteriorPoolsGeometry(),
+      new THREE.MeshBasicMaterial({
+        map: waterGlazeTex,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      })
+    );
+    waterGlazeOverlay.rotation.x = -Math.PI / 2;
+    waterGlazeOverlay.position.set(0, -0.051, 5.75);
+    scene.add(waterGlazeOverlay);
+
+    // Live Wet-Stone Planar Reflector directly beneath Patio_Walkway_* so rain-damp flagstones reflect the glowing doorway & sky!
+    const walkwayReflector = new Reflector(
+      new THREE.ShapeGeometry(createWalkwayReflectorShape()),
+      {
+        clipBias: 0.003,
+        textureWidth: Math.min(896, Math.floor(container.clientWidth)),
+        textureHeight: Math.min(896, Math.floor(container.clientHeight)),
+        color: 0x38322c,
+        multisample: 4,
+      }
+    );
+    walkwayReflector.rotation.x = -Math.PI / 2;
+    walkwayReflector.position.set(0, -0.014, 0);
+    scene.add(walkwayReflector);
 
     const floorOverlay = new THREE.Mesh(
       new THREE.ShapeGeometry(createInteriorFloorShape()),
@@ -797,9 +917,9 @@ export function VirtualMuseum3D({
     const hemiLight = new THREE.HemisphereLight("#ffeed4", "#4a3f34", 0.62);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight("#ffd9a8", 1.25);
-    sunLight.position.set(1.5, 4.2, 10.0);
-    sunLight.target.position.set(0, 1.0, -8);
+    const sunLight = new THREE.DirectionalLight("#ffd49e", 1.25);
+    sunLight.position.set(-12.0, 6.2, 16.0);
+    sunLight.target.position.set(0, 0.2, 4.0);
     scene.add(sunLight);
     scene.add(sunLight.target);
 
@@ -825,6 +945,67 @@ export function VirtualMuseum3D({
     const gltfLoader = new GLTFLoader();
     gltfLoader.setDRACOLoader(dracoLoader);
 
+    // Photorealistic PBR Wet Basalt Flagstone material for live exterior walkway
+    const maxAnisoInit = renderer.capabilities.getMaxAnisotropy();
+    const flagAlbedo = textureLoader.load("/textures/wet_flagstone_albedo.webp");
+    flagAlbedo.colorSpace = THREE.SRGBColorSpace;
+    flagAlbedo.wrapS = THREE.RepeatWrapping;
+    flagAlbedo.wrapT = THREE.RepeatWrapping;
+    flagAlbedo.anisotropy = maxAnisoInit;
+
+    const flagNormal = textureLoader.load("/textures/wet_flagstone_normal.webp");
+    flagNormal.wrapS = THREE.RepeatWrapping;
+    flagNormal.wrapT = THREE.RepeatWrapping;
+    flagNormal.anisotropy = maxAnisoInit;
+
+    const flagRough = textureLoader.load("/textures/wet_flagstone_roughness.webp");
+    flagRough.wrapS = THREE.RepeatWrapping;
+    flagRough.wrapT = THREE.RepeatWrapping;
+    flagRough.anisotropy = maxAnisoInit;
+
+    const sakuraTex = textureLoader.load("/textures/sakura_cluster.webp");
+    sakuraTex.colorSpace = THREE.SRGBColorSpace;
+    sakuraTex.anisotropy = maxAnisoInit;
+
+    const sakuraBlossomLiveMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#fff4ee"),
+      map: sakuraTex,
+      alphaTest: 0.3,
+      transparent: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+
+    const wetFlagstoneLiveMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color("#212326"),
+      map: flagAlbedo,
+      normalMap: flagNormal,
+      normalScale: new THREE.Vector2(1.85, 1.85),
+      roughnessMap: flagRough,
+      roughness: 0.54,
+      metalness: 0.06,
+      clearcoat: 0.55,
+      clearcoatRoughnessMap: flagRough,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 0.24,
+      transparent: true,
+      opacity: 0.83,
+      depthWrite: true,
+    });
+
+    const architecturalGlassLiveMat = new THREE.MeshPhysicalMaterial({
+      color: "#dfd4c8",
+      transparent: true,
+      opacity: 0.16,
+      roughness: 0.035,
+      metalness: 0.06,
+      reflectivity: 0.96,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      envMapIntensity: 1.65,
+      depthWrite: false,
+    });
+
     let customModel: THREE.Object3D | null = null;
     const loadBakedModel = (url: string) => {
       gltfLoader.load(
@@ -837,6 +1018,33 @@ export function VirtualMuseum3D({
             if ((child as THREE.Mesh).isMesh) {
               const mesh = child as THREE.Mesh;
               mesh.receiveShadow = true;
+              const lname = mesh.name.toLowerCase();
+
+              // Hide static GLB water slabs; live exteriorWaterReflector + ripple/petal glaze renders them!
+              if (lname.includes("water_upper") || lname.includes("water_lower")) {
+                mesh.visible = false;
+                return;
+              }
+
+              // Bind live PBR Wet Basalt Flagstones + real-time specular puddle reflections onto the walkway!
+              if (lname.includes("patio_walkway")) {
+                mesh.material = wetFlagstoneLiveMat;
+                return;
+              }
+
+              // Bind guaranteed backlit chroma-keyed sakura blossoms material directly!
+              if (lname.includes("blossoms")) {
+                mesh.material = sakuraBlossomLiveMat;
+                mesh.visible = true;
+                return;
+              }
+
+              // Upgrade architectural curtain wall & pivot door glazing with crisp Fresnel reflection
+              if (lname.includes("glass_")) {
+                mesh.material = architecturalGlassLiveMat;
+                return;
+              }
+
               const mats = Array.isArray(mesh.material)
                 ? mesh.material
                 : [mesh.material];
@@ -846,7 +1054,6 @@ export function VirtualMuseum3D({
                 if (mat instanceof THREE.MeshBasicMaterial) {
                   mat.toneMapped = false;
                   if (mat.map) mat.map.anisotropy = maxAniso;
-                  const lname = mesh.name.toLowerCase();
                   if (lname.includes("skydome")) {
                     mat.fog = false;
                   }
@@ -859,11 +1066,15 @@ export function VirtualMuseum3D({
                     mat.needsUpdate = true;
                   }
                 }
-                // Crisp alpha-cutout sakura cherry blossoms (no depth-sort flicker)
+                // Crisp chroma-keyed backlit sakura cherry blossoms (warm glow, zero dark cutout mud!)
                 if (mat.name.toLowerCase().includes("sakura")) {
-                  mat.alphaTest = 0.28;
+                  mat.alphaTest = 0.34;
                   mat.transparent = false;
                   mat.side = THREE.DoubleSide;
+                  if (mat instanceof THREE.MeshStandardMaterial) {
+                    mat.roughness = 0.82;
+                    mat.emissiveIntensity = 0.72;
+                  }
                   mat.needsUpdate = true;
                 }
               });
@@ -873,14 +1084,14 @@ export function VirtualMuseum3D({
           proceduralGroup.visible = false;
           washMat.opacity = 0;
           washMat.visible = false;
-          scene.fog = new THREE.FogExp2("#32271e", 0.0022);
+          scene.fog = new THREE.FogExp2("#382c22", 0.0016);
           bloomPass.strength = 0.04;
           bloomPass.threshold = 0.98;
-          // Calibrate real-time lights for the 16 framed paintings so mats & canvases harmonize with Cycles-baked walls
-          ambientLight.intensity = 0.34;
-          hemiLight.intensity = 0.28;
-          sunLight.intensity = 0.24;
-          scene.environmentIntensity = 0.18;
+          // Calibrate real-time lights: warm golden exterior sun for wet flagstones + gentle interior fill for frames
+          ambientLight.intensity = 0.36;
+          hemiLight.intensity = 0.34;
+          sunLight.intensity = 1.05;
+          scene.environmentIntensity = 0.28;
           pointLights.forEach((pt) => {
             pt.intensity = 1.6;
           });
@@ -1152,7 +1363,7 @@ export function VirtualMuseum3D({
 
     // Camera Controls (Steadicam Smooth Scroll + Inertia-Damped WASD/Arrows + Wall Collisions + 360° Drag)
     let yaw = 0;
-    let pitch = 0;
+    let pitch = 0.032; // Matches exact gentle architectural framing of 6ab12de0.jpeg at t = 0
     let yawVel = 0;
     const velocity = new THREE.Vector3();
     const keys = new Set<string>();
@@ -1337,8 +1548,9 @@ export function VirtualMuseum3D({
           const dx = lookAtPt.x - pos.x;
           const dz = lookAtPt.z - pos.z;
           const targetYaw = Math.atan2(-dx, -dz);
+          const heroPitch = t < 0.08 ? 0.032 * (1 - t / 0.08) : 0;
           yaw = lerpAngle(yaw, targetYaw, 1 - Math.exp(-6.8 * dt));
-          pitch += (0 - pitch) * (1 - Math.exp(-6.8 * dt));
+          pitch += (heroPitch - pitch) * (1 - Math.exp(-6.8 * dt));
           velocity.multiplyScalar(Math.exp(-10 * dt));
           yawVel = 0;
         } else if (glideTargetRef.current) {
@@ -1434,8 +1646,21 @@ export function VirtualMuseum3D({
       camera.rotation.y = yaw;
       camera.rotation.x = pitch;
 
-      // Gentle sunbeam dust drift
+      // Optimize exterior reflectors: active in patio & vestibule doorway, paused deep inside for peak FPS
+      const showExteriorReflections = camera.position.z > -4.5;
+      exteriorWaterReflector.visible = showExteriorReflections;
+      walkwayReflector.visible = showExteriorReflections;
+      if (customModel) {
+        // Rich golden sun glints on wet stones outside; calm calibrated interior light for artwork frames inside
+        const extMix = Math.max(0, Math.min(1, (camera.position.z + 2.0) / 6.0));
+        sunLight.intensity = 0.24 + extMix * 0.58;
+      }
+
+      // Gentle obsidian water surface drift & sunlit dust motes
       const elapsed = clock.elapsedTime;
+      waterGlazeTex.offset.x = Math.sin(elapsed * 0.06) * 0.012;
+      waterGlazeTex.offset.y = elapsed * 0.0025;
+
       const posAttr = dustGeo.getAttribute("position") as THREE.BufferAttribute;
       for (let i = 0; i < dustCount; i++) {
         const ph = dustPhases[i];
@@ -1466,9 +1691,19 @@ export function VirtualMuseum3D({
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("drop", onDrop);
       disposableTextures.forEach((t) => t.dispose());
+      flagAlbedo.dispose();
+      flagNormal.dispose();
+      flagRough.dispose();
+      sakuraTex.dispose();
+      sakuraBlossomLiveMat.dispose();
+      waterGlazeTex.dispose();
+      wetFlagstoneLiveMat.dispose();
+      architecturalGlassLiveMat.dispose();
       dustGeo.dispose();
       dustMat.dispose();
       interiorReflector.dispose();
+      exteriorWaterReflector.dispose();
+      walkwayReflector.dispose();
       composerRT.dispose();
       dracoLoader.dispose();
       envTex.dispose();

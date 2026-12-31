@@ -56,16 +56,16 @@ export function SakuraCanvas({ progressRef }: SakuraCanvasProps) {
     resize();
     window.addEventListener("resize", resize);
 
-    const count = width < 768 ? 22 : 38;
+    const count = width < 768 ? 16 : 26;
     const createPetal = (randomY: boolean): Petal => {
       const depth = Math.random();
       return {
         x: Math.random() * (width + 160) - 80,
-        y: randomY ? Math.random() * height : -24 - Math.random() * 60,
-        size: 4.5 + depth * 6.5,
-        speedY: 0.42 + depth * 0.72,
-        speedX: 0.18 + depth * 0.32,
-        swayAmp: 14 + depth * 28,
+        y: randomY ? Math.random() * height : -18 - Math.random() * 50,
+        size: 1.9 + depth * 2.5,
+        speedY: 0.34 + depth * 0.56,
+        speedX: 0.14 + depth * 0.26,
+        swayAmp: 12 + depth * 22,
         swayFreq: 0.008 + Math.random() * 0.01,
         phase: Math.random() * Math.PI * 2,
         rotZ: Math.random() * Math.PI * 2,
@@ -73,7 +73,7 @@ export function SakuraCanvas({ progressRef }: SakuraCanvasProps) {
         rotX: Math.random() * Math.PI * 2,
         rotXSpeed: 0.015 + Math.random() * 0.02,
         depth,
-        alpha: 0.35 + depth * 0.48,
+        alpha: 0.28 + depth * 0.44,
       };
     };
 
