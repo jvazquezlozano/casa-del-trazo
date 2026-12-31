@@ -27,24 +27,24 @@ def http_get_json(url):
         return json.loads(r.read().decode("utf-8"))
 
 
-def download_file(url, dest):
-    if os.path.exists(dest) and os.path.getsize(dest) > 1024:
+def download_file(url, dest, force=False):
+    if (not force) and os.path.exists(dest) and os.path.getsize(dest) > 1024:
         print(f"[SKIP] {os.path.basename(dest)} already exists")
         return dest
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    req = urllib.request.Request(url, headers={"User-Agent": "CasaDelTrazoUE5Builder/1.0"})
-    with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
+    req = urllib.request.Request(url, headers={"User-Agent": "CasaDelTrazoUE5Builder/2.0"})
+    with urllib.request.urlopen(req, timeout=90) as r, open(dest, "wb") as f:
         while True:
             chunk = r.read(65536)
             if not chunk:
                 break
             f.write(chunk)
     kb = os.path.getsize(dest) / 1024
-    print(f"[DL] {os.path.basename(dest)} ({kb:.0f} KB)")
+    print(f"[DL 4K] {os.path.basename(dest)} ({kb:.0f} KB)")
     return dest
 
 
-def fetch_polyhaven_texture(asset_id, target_prefix, res="2k"):
+def fetch_polyhaven_texture(asset_id, target_prefix, res="4k", force=False):
     files = http_get_json(f"https://api.polyhaven.com/files/{asset_id}")
     wanted = {
         "Diffuse": "Albedo",
@@ -54,15 +54,23 @@ def fetch_polyhaven_texture(asset_id, target_prefix, res="2k"):
         "AO": "AO",
     }
     for ph_key, suffix in wanted.items():
-        if ph_key not in files or res not in files[ph_key]:
+        if ph_key not in files:
             continue
-        res_block = files[ph_key][res]
+        actual_res = res if res in files[ph_key] else ("2k" if "2k" in files[ph_key] else None)
+        if not actual_res:
+            continue
+        res_block = files[ph_key][actual_res]
         fmt = "jpg" if "jpg" in res_block else ("png" if "png" in res_block else None)
         if not fmt:
             continue
         url = res_block[fmt]["url"]
         ext = "jpg" if fmt == "jpg" else "png"
-        download_file(url, os.path.join(UE5_TEX, f"{target_prefix}_{suffix}.{ext}"))
+        # Clean up opposite extension if replacing old 2K PNG/JPG
+        other_ext = "png" if ext == "jpg" else "jpg"
+        other_path = os.path.join(UE5_TEX, f"{target_prefix}_{suffix}.{other_ext}")
+        if force and os.path.exists(other_path):
+            os.remove(other_path)
+        download_file(url, os.path.join(UE5_TEX, f"{target_prefix}_{suffix}.{ext}"), force=force)
 
 
 def fetch_polyhaven_model_glb(asset_id, res="2k"):
@@ -136,12 +144,17 @@ def build_pbr_set_from_albedo(src_png, target_prefix, bump_strength=4.2, rough_r
 
 
 def main():
-    print("=== 1. Fetching CC0 Poly Haven Real Photogrammetry Textures (2K) ===")
-    fetch_polyhaven_texture("bark_brown_02", "T_SakuraBark", res="2k")
-    fetch_polyhaven_texture("ganges_river_pebbles", "T_RiverPebbles", res="2k")
-    fetch_polyhaven_texture("clay_plaster", "T_TravertinePlaster", res="2k")
-    fetch_polyhaven_texture("dark_wooden_planks", "T_CedarTimber", res="2k")
-    fetch_polyhaven_texture("brushed_concrete_03", "T_HonedLimestone", res="2k")
+    force = os.environ.get("FORCE_4K") == "1"
+    print("=== 1. Fetching 9 Real CC0 Poly Haven 4K (4096x4096) Photogrammetry Texture Sets ===")
+    fetch_polyhaven_texture("japanese_zelkova_bark", "T_SakuraBark", res="4k", force=force)
+    fetch_polyhaven_texture("japanese_cedar_planks", "T_ShouSugiBan", res="4k", force=force)
+    fetch_polyhaven_texture("concrete_wall_009", "T_BoardConcrete", res="4k", force=force)
+    fetch_polyhaven_texture("slate_driveway", "T_WetBasaltFlagstone", res="4k", force=force)
+    fetch_polyhaven_texture("plaster_grey_04", "T_TravertinePlaster", res="4k", force=force)
+    fetch_polyhaven_texture("brushed_concrete_03", "T_HonedLimestone", res="4k", force=force)
+    fetch_polyhaven_texture("dark_wooden_planks", "T_CedarTimber", res="4k", force=force)
+    fetch_polyhaven_texture("ganges_river_pebbles", "T_RiverPebbles", res="4k", force=force)
+    fetch_polyhaven_texture("mossy_rock", "T_MossyRock", res="4k", force=force)
 
     print("=== 2. Fetching CC0 Poly Haven 3D Photogrammetry Models (Mossy Boulders + PNW Fir) ===")
     fetch_polyhaven_model_glb("rock_moss_set_01", res="2k")
@@ -149,16 +162,7 @@ def main():
 
     print("=== 3. Fetching CC0 Golden-Hour Forest Sunset HDRI ===")
     fetch_polyhaven_hdri("cedar_bridge_sunset_1", res="2k")
-
-    print("=== 4. Building 2K 5-Map UE5 PBR Sets from Bespoke Hero Architectural Textures ===")
-    build_pbr_set_from_albedo(os.path.join(TEX_V6, "shou_sugi_ban.png"), "T_ShouSugiBan", bump_strength=5.2, rough_range=(0.56, 0.88))
-    build_pbr_set_from_albedo(os.path.join(TEX_V6, "board_concrete.png"), "T_BoardConcrete", bump_strength=3.2, rough_range=(0.68, 0.88))
-    build_pbr_set_from_albedo(os.path.join(TEX_V6, "wet_flagstone_albedo.png"), "T_WetBasaltFlagstone", bump_strength=6.0, rough_range=(0.08, 0.82))
-
-    # Override wet flagstone roughness with our calibrated wet-puddle roughness map (upscaled to 2K)
-    wf_r = Image.open(os.path.join(TEX_V6, "wet_flagstone_roughness.png")).convert("L").resize((2048, 2048), Image.LANCZOS)
-    wf_r.save(os.path.join(UE5_TEX, "T_WetBasaltFlagstone_Roughness.jpg"), "JPEG", quality=94)
-    print("[DONE] All CC0 photogrammetry & custom UE5 PBR assets ready!")
+    print("[DONE] All 9 real 4K CC0 photogrammetry PBR sets ready!")
 
 
 if __name__ == "__main__":

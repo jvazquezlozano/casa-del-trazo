@@ -192,6 +192,28 @@ def import_all_assets():
                 unreal.log(f"[CasaDelTrazo] Re-importing updated hero FBX: {fname}")
                 import_fbx_nanite(fbx_file, NANITE_DEST, combine=True, build_nanite=("Flagstones" in stem))
 
+    # Always re-import any new or upgraded 4K photogrammetry textures in Imports/Textures/
+    if os.path.isdir(UE5_TEX_DIR):
+        content_tex_dir = os.path.join(PROJECT_DIR, "Content", "Textures")
+        tex_tasks = []
+        for fname in sorted(os.listdir(UE5_TEX_DIR)):
+            if not fname.lower().endswith((".jpg", ".png", ".webp")):
+                continue
+            src_file = os.path.join(UE5_TEX_DIR, fname)
+            stem = os.path.splitext(fname)[0]
+            uasset_file = os.path.join(content_tex_dir, f"{stem}.uasset")
+            if (not os.path.exists(uasset_file)) or (os.path.getmtime(src_file) > os.path.getmtime(uasset_file)):
+                t = unreal.AssetImportTask()
+                t.filename = src_file
+                t.destination_path = TEX_DEST
+                t.automated = True
+                t.replace_existing = True
+                t.save = True
+                tex_tasks.append(t)
+        if tex_tasks:
+            unreal.log(f"[CasaDelTrazo] Importing {len(tex_tasks)} upgraded 4K photogrammetry textures...")
+            unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tex_tasks)
+
     # Skip re-importing bulk assets if Content/Architecture and Content/Artworks are already populated
     if (
         len(unreal.EditorAssetLibrary.list_assets(ARCH_DEST, recursive=True)) > 50
@@ -279,8 +301,8 @@ def load_tex(name):
     return None
 
 
-def configure_and_save_tex(tex, is_normal=False):
-    """Persist sRGB=False (and TC_NORMALMAP for normals) to disk so SF_VULKAN_SM6 never fails material compilation."""
+def configure_and_save_tex(tex, is_normal=False, is_albedo=False):
+    """Persist full-res 4K resident settings, Sharpen3 mips, and sRGB=False/TC_NORMALMAP to disk for Vulkan SM6."""
     if not tex:
         return
     changed = False
@@ -288,11 +310,62 @@ def configure_and_save_tex(tex, is_normal=False):
         if tex.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_NORMALMAP:
             safe_set(tex, "compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
             changed = True
-    if tex.get_editor_property("srgb"):
-        safe_set(tex, "srgb", False)
+    if not is_albedo:
+        if tex.get_editor_property("srgb"):
+            safe_set(tex, "srgb", False)
+            changed = True
+    if not tex.get_editor_property("never_stream"):
+        safe_set(tex, "never_stream", True)
+        changed = True
+    if tex.get_editor_property("mip_gen_settings") != unreal.TextureMipGenSettings.TMGS_SHARPEN3:
+        safe_set(tex, "mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN3)
         changed = True
     if changed:
         unreal.EditorAssetLibrary.save_loaded_asset(tex)
+
+
+def wire_detail_normal(mat, mel, nrm_tex, base_uv_node=None, detail_scale=4.0, detail_weight=0.28, base_strength=1.0):
+    """Sample a 4K normal map + a 4x micro-detail overlay so close-up inspection stays razor-sharp."""
+    configure_and_save_tex(nrm_tex, is_normal=True)
+    s_nrm = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -620, 320)
+    s_nrm.texture = nrm_tex
+    s_nrm.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+    if base_uv_node:
+        mel.connect_material_expressions(base_uv_node, "", s_nrm, "UVs")
+
+    # Micro-detail high-frequency normal layer (4x tighter UVs for crisp close-up mineral/wood grain!)
+    s_det = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -620, 520)
+    s_det.texture = nrm_tex
+    s_det.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+    det_uv_src = base_uv_node
+    if not det_uv_src:
+        det_uv_src = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -980, 520)
+    det_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -800, 520)
+    c_ds = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -960, 620)
+    c_ds.r = detail_scale
+    mel.connect_material_expressions(det_uv_src, "", det_mul, "A")
+    mel.connect_material_expressions(c_ds, "", det_mul, "B")
+    mel.connect_material_expressions(det_mul, "", s_det, "UVs")
+
+    # Blend base normal + micro-detail normal cleanly
+    c_dw = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -440, 560)
+    c_dw.r = detail_weight
+    blend_n = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -340, 380)
+    mel.connect_material_expressions(s_nrm, "RGB", blend_n, "A")
+    mel.connect_material_expressions(s_det, "RGB", blend_n, "B")
+    mel.connect_material_expressions(c_dw, "", blend_n, "Alpha")
+
+    if base_strength < 0.99:
+        flat_n = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -360, 520)
+        flat_n.constant = unreal.LinearColor(0.0, 0.0, 1.0, 1.0)
+        c_bs = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, 640)
+        c_bs.r = base_strength
+        out_n = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -160, 380)
+        mel.connect_material_expressions(flat_n, "", out_n, "A")
+        mel.connect_material_expressions(blend_n, "", out_n, "B")
+        mel.connect_material_expressions(c_bs, "", out_n, "Alpha")
+        return out_n
+    return blend_n
 
 
 def build_world_uv_node(mat, mel, world_uv_mode, tile_cm):
@@ -349,10 +422,12 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
     nrm_tex = load_tex(f"{tex_prefix}_Normal")
     rgh_tex = load_tex(f"{tex_prefix}_Roughness")
     ao_tex = load_tex(f"{tex_prefix}_AO")
+    hgt_tex = load_tex(f"{tex_prefix}_Height")
     safe_set(mat, "used_with_nanite", True)
     uv_node = build_world_uv_node(mat, mel, world_uv_mode, tile_cm)
 
     if alb_tex:
+        configure_and_save_tex(alb_tex, is_normal=False, is_albedo=True)
         s_alb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, -260)
         s_alb.texture = alb_tex
         if uv_node:
@@ -397,34 +472,30 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
         mel.connect_material_property(lerp, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     if nrm_tex:
-        configure_and_save_tex(nrm_tex, is_normal=True)
-        s_nrm = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 320)
-        s_nrm.texture = nrm_tex
-        s_nrm.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
-        if uv_node:
-            mel.connect_material_expressions(uv_node, "", s_nrm, "UVs")
-        # Fine architectural museum plaster: soften normal relief to 30% so gallery walls look refined, not lumpy
-        if mat_name in ("M_TravertinePlaster", "M_AcousticPlaster"):
-            flat_n = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -420, 420)
-            flat_n.constant = unreal.LinearColor(0.0, 0.0, 1.0, 1.0)
-            n_str = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -420, 520)
-            n_str.r = 0.30
-            n_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -220, 360)
-            mel.connect_material_expressions(flat_n, "", n_lerp, "A")
-            mel.connect_material_expressions(s_nrm, "RGB", n_lerp, "B")
-            mel.connect_material_expressions(n_str, "", n_lerp, "Alpha")
-            mel.connect_material_property(n_lerp, "", unreal.MaterialProperty.MP_NORMAL)
-        else:
-            mel.connect_material_property(s_nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
+        # Fine museum wall plaster uses 32% normal relief; stone, concrete, and wood get full crisp 4K + 4x micro-detail!
+        n_str = 0.32 if mat_name in ("M_TravertinePlaster", "M_AcousticPlaster") else 1.0
+        n_out = wire_detail_normal(mat, mel, nrm_tex, uv_node, detail_scale=4.0, detail_weight=0.26, base_strength=n_str)
+        mel.connect_material_property(n_out, "", unreal.MaterialProperty.MP_NORMAL)
 
     if ao_tex:
         configure_and_save_tex(ao_tex, is_normal=False)
-        s_ao = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 540)
+        s_ao = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 740)
         s_ao.texture = ao_tex
         s_ao.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
         if uv_node:
             mel.connect_material_expressions(uv_node, "", s_ao, "UVs")
         mel.connect_material_property(s_ao, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+
+    # Wire real 4K Height map into Nanite Tessellation Displacement for physical architectural relief!
+    if hgt_tex and mat_name in ("M_ShouSugiBan", "M_BoardFormedConcrete", "M_RiverPebbles"):
+        configure_and_save_tex(hgt_tex, is_normal=False)
+        safe_set(mat, "enable_tessellation", True)
+        s_hgt = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 920)
+        s_hgt.texture = hgt_tex
+        s_hgt.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+        if uv_node:
+            mel.connect_material_expressions(uv_node, "", s_hgt, "UVs")
+        mel.connect_material_property(s_hgt, "R", unreal.MaterialProperty.MP_DISPLACEMENT)
 
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_asset(mat_path)
@@ -447,7 +518,10 @@ def create_puddle_slate_material():
     nrm_tex = load_tex("T_WetBasaltFlagstone_Normal")
     rgh_tex = load_tex("T_WetBasaltFlagstone_Roughness")
     ao_tex = load_tex("T_WetBasaltFlagstone_AO")
+    hgt_tex = load_tex("T_WetBasaltFlagstone_Height")
     safe_set(mat, "used_with_nanite", True)
+    if alb_tex:
+        configure_and_save_tex(alb_tex, is_normal=False, is_albedo=True)
 
     # 1. World-space organic rain puddle mask (~35% glossy puddles, ~65% matte natural cleft slate!)
     wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1100, -40)
@@ -546,24 +620,29 @@ def create_puddle_slate_material():
     mel.connect_material_expressions(puddle_mask, "", spec_lerp, "Alpha")
     mel.connect_material_property(spec_lerp, "", unreal.MaterialProperty.MP_SPECULAR)
 
-    # 5. Normal: crisp 2K cleft stone on dry areas, flattened smoothly to water surface inside puddles
+    # 5. Normal: crisp 4K cleft stone + 4x micro-detail on dry areas, flattened smoothly to water surface inside puddles
     if nrm_tex:
-        configure_and_save_tex(nrm_tex, is_normal=True)
-        s_nrm = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -700, 420)
-        s_nrm.texture = nrm_tex
-        s_nrm.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
-        flat_n = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -500, 520)
+        n_det = wire_detail_normal(mat, mel, nrm_tex, None, detail_scale=4.2, detail_weight=0.30, base_strength=1.0)
+        flat_n = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -500, 680)
         flat_n.constant = unreal.LinearColor(0.0, 0.0, 1.0, 1.0)
-        p_flat = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -340, 480)
-        c_pf = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -500, 620)
-        c_pf.r = 0.82
+        p_flat = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -340, 620)
+        c_pf = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -500, 760)
+        c_pf.r = 0.84
         mel.connect_material_expressions(puddle_mask, "", p_flat, "A")
         mel.connect_material_expressions(c_pf, "", p_flat, "B")
-        nrm_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -140, 420)
-        mel.connect_material_expressions(s_nrm, "RGB", nrm_lerp, "A")
+        nrm_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -80, 460)
+        mel.connect_material_expressions(n_det, "", nrm_lerp, "A")
         mel.connect_material_expressions(flat_n, "", nrm_lerp, "B")
         mel.connect_material_expressions(p_flat, "", nrm_lerp, "Alpha")
         mel.connect_material_property(nrm_lerp, "", unreal.MaterialProperty.MP_NORMAL)
+
+    if hgt_tex:
+        configure_and_save_tex(hgt_tex, is_normal=False)
+        safe_set(mat, "enable_tessellation", True)
+        s_hgt = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -520, 880)
+        s_hgt.texture = hgt_tex
+        s_hgt.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+        mel.connect_material_property(s_hgt, "R", unreal.MaterialProperty.MP_DISPLACEMENT)
 
     if ao_tex:
         configure_and_save_tex(ao_tex, is_normal=False)
@@ -654,16 +733,22 @@ def create_wet_mossy_granite_material():
             "M_WetMossyGranite", MAT_DEST, unreal.Material, unreal.MaterialFactoryNew()
         )
 
-    rock_alb, rock_nrm, rock_rgh = None, None, None
+    # Use real 4K laser-scanned mossy_rock photogrammetry when available!
+    rock_alb = load_tex("T_MossyRock_Albedo")
+    rock_nrm = load_tex("T_MossyRock_Normal")
+    rock_rgh = load_tex("T_MossyRock_Roughness")
     safe_set(mat, "used_with_nanite", True)
-    for p in unreal.EditorAssetLibrary.list_assets(f"{CC0_DEST}/rock_moss_set_01", recursive=True):
-        lp = p.lower()
-        if "diff" in lp:
-            rock_alb = unreal.EditorAssetLibrary.load_asset(p)
-        elif "nor" in lp:
-            rock_nrm = unreal.EditorAssetLibrary.load_asset(p)
-        elif "rough" in lp:
-            rock_rgh = unreal.EditorAssetLibrary.load_asset(p)
+    if rock_alb:
+        configure_and_save_tex(rock_alb, is_normal=False, is_albedo=True)
+    else:
+        for p in unreal.EditorAssetLibrary.list_assets(f"{CC0_DEST}/rock_moss_set_01", recursive=True):
+            lp = p.lower()
+            if "diff" in lp:
+                rock_alb = unreal.EditorAssetLibrary.load_asset(p)
+            elif "nor" in lp:
+                rock_nrm = unreal.EditorAssetLibrary.load_asset(p)
+            elif "rough" in lp:
+                rock_rgh = unreal.EditorAssetLibrary.load_asset(p)
 
     # Upward-facing world-normal mask for moss blanket on top of boulders
     vn = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -960, 120)
@@ -783,6 +868,7 @@ def create_realistic_sakura_bark_material():
     bark_tint = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -820, -340)
     bark_tint.constant = unreal.LinearColor(0.24, 0.21, 0.19, 1.0)
     if alb_tex:
+        configure_and_save_tex(alb_tex, is_normal=False, is_albedo=True)
         s_alb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -1040, -320)
         s_alb.texture = alb_tex
         des = mel.create_material_expression(mat, unreal.MaterialExpressionDesaturation, -820, -460)
@@ -828,11 +914,8 @@ def create_realistic_sakura_bark_material():
         mel.connect_material_property(lerp_r, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     if nrm_tex:
-        configure_and_save_tex(nrm_tex, is_normal=True)
-        s_nrm = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -620, 480)
-        s_nrm.texture = nrm_tex
-        s_nrm.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
-        mel.connect_material_property(s_nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
+        n_bark = wire_detail_normal(mat, mel, nrm_tex, None, detail_scale=3.8, detail_weight=0.32, base_strength=1.0)
+        mel.connect_material_property(n_bark, "", unreal.MaterialProperty.MP_NORMAL)
 
     if ao_tex:
         configure_and_save_tex(ao_tex, is_normal=False)
