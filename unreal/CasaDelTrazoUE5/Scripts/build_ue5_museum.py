@@ -60,16 +60,17 @@ ARTWORK_SPECS = [
 ]
 
 # Full 2K 5-map PBR sets generated in Imports/Textures/ -> auto-built into UE5 Materials!
-# (mat_name, tex_prefix, brightness, r_min, r_max, specular)
+# (mat_name, tex_prefix, brightness, r_min, r_max, specular, world_uv_mode, tile_cm)
+# world_uv_mode: None (mesh UVs), "wall" ((X+Y, Z)/tile), "floor" ((X, Y)/tile)
 PBR_MATERIAL_SPECS = {
-    "Mat_Shou_Sugi_Ban": ("M_ShouSugiBan", "T_ShouSugiBan", 0.085, 0.62, 0.88, 0.30),
-    "Mat_Board_Formed_Concrete": ("M_BoardFormedConcrete", "T_BoardConcrete", 0.92, 0.68, 0.92, 0.32),
-    "Mat_Travertine_Stucco": ("M_TravertinePlaster", "T_TravertinePlaster", 0.82, 0.72, 0.92, 0.30),
-    "Mat_Polished_Limestone_Floor": ("M_HonedLimestone", "T_HonedLimestone", 0.74, 0.14, 0.32, 0.55),
-    "Mat_Cedar_Timber": ("M_CedarTimber", "T_CedarTimber", 0.54, 0.42, 0.68, 0.42),
-    "Mat_Moss_Pebble": ("M_RiverPebbles", "T_RiverPebbles", 0.38, 0.38, 0.74, 0.45),
-    "Mat_Sakura_Bark": ("M_SakuraBark", "T_SakuraBark", 0.44, 0.78, 0.96, 0.25),
-    "Mat_Wet_Gravel_Bed": ("M_WetGravelBed", "T_RiverPebbles", 0.14, 0.48, 0.82, 0.35),
+    "Mat_Shou_Sugi_Ban": ("M_ShouSugiBan", "T_ShouSugiBan", 0.10, 0.60, 0.88, 0.30, "wall", 170.0),
+    "Mat_Board_Formed_Concrete": ("M_BoardFormedConcrete", "T_BoardConcrete", 0.90, 0.66, 0.92, 0.32, "wall", 210.0),
+    "Mat_Travertine_Stucco": ("M_TravertinePlaster", "T_TravertinePlaster", 0.92, 0.74, 0.94, 0.26, "wall", 155.0),
+    "Mat_Polished_Limestone_Floor": ("M_HonedLimestone", "T_HonedLimestone", 0.82, 0.18, 0.38, 0.50, "floor", 200.0),
+    "Mat_Cedar_Timber": ("M_CedarTimber", "T_CedarTimber", 0.56, 0.40, 0.68, 0.40, "floor", 190.0),
+    "Mat_Moss_Pebble": ("M_RiverPebbles", "T_RiverPebbles", 0.38, 0.38, 0.74, 0.45, "floor", 140.0),
+    "Mat_Sakura_Bark": ("M_SakuraBark", "T_SakuraBark", 0.44, 0.78, 0.96, 0.25, None, 100.0),
+    "Mat_Wet_Gravel_Bed": ("M_WetGravelBed", "T_RiverPebbles", 0.14, 0.48, 0.82, 0.35, "floor", 130.0),
 }
 
 
@@ -274,7 +275,46 @@ def load_tex(name):
     return None
 
 
-def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.8, specular=0.5):
+def build_world_uv_node(mat, mel, world_uv_mode, tile_cm):
+    """Build crisp unstretched world-space architectural UVs for walls ((X+Y, Z)/tile) or floors ((X, Y)/tile)."""
+    if not world_uv_mode:
+        return None
+    wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1280, 60)
+    if world_uv_mode == "floor":
+        m_xy = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -1040, 60)
+        safe_set(m_xy, "r", True)
+        safe_set(m_xy, "g", True)
+        safe_set(m_xy, "b", False)
+        mel.connect_material_expressions(wpos, "", m_xy, "")
+        uv_raw = m_xy
+    else:
+        # Orthogonal wall UVs: U = X + Y, V = -Z (1:1 crisp scale on both X-walls and Y-walls!)
+        m_x = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -1100, -40)
+        safe_set(m_x, "r", True); safe_set(m_x, "g", False); safe_set(m_x, "b", False)
+        m_y = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -1100, 40)
+        safe_set(m_y, "r", False); safe_set(m_y, "g", True); safe_set(m_y, "b", False)
+        m_z = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -1100, 140)
+        safe_set(m_z, "r", False); safe_set(m_z, "g", False); safe_set(m_z, "b", True)
+        mel.connect_material_expressions(wpos, "", m_x, "")
+        mel.connect_material_expressions(wpos, "", m_y, "")
+        mel.connect_material_expressions(wpos, "", m_z, "")
+        add_xy = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -940, 0)
+        mel.connect_material_expressions(m_x, "", add_xy, "A")
+        mel.connect_material_expressions(m_y, "", add_xy, "B")
+        append_uv = mel.create_material_expression(mat, unreal.MaterialExpressionAppendVector, -780, 60)
+        mel.connect_material_expressions(add_xy, "", append_uv, "A")
+        mel.connect_material_expressions(m_z, "", append_uv, "B")
+        uv_raw = append_uv
+
+    uv_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -780, 200)
+    c_inv = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -940, 240)
+    c_inv.r = 1.0 / float(tile_cm)
+    mel.connect_material_expressions(uv_raw, "", uv_mul, "A")
+    mel.connect_material_expressions(c_inv, "", uv_mul, "B")
+    return uv_mul
+
+
+def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.8, specular=0.5, world_uv_mode=None, tile_cm=180.0):
     mat_path = f"{MAT_DEST}/{mat_name}"
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(mat_path):
@@ -289,14 +329,28 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
     nrm_tex = load_tex(f"{tex_prefix}_Normal")
     rgh_tex = load_tex(f"{tex_prefix}_Roughness")
     ao_tex = load_tex(f"{tex_prefix}_AO")
+    uv_node = build_world_uv_node(mat, mel, world_uv_mode, tile_cm)
 
     if alb_tex:
         s_alb = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, -260)
         s_alb.texture = alb_tex
-        mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -320, -240)
-        c_val = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -520, -80)
+        if uv_node:
+            mel.connect_material_expressions(uv_node, "", s_alb, "UVs")
+        src_col = s_alb
+        src_pin = "RGB"
+        # Keep Travertine Plaster & Honed Limestone clean warm-neutral mineral stone (not muddy orange)
+        if mat_name in ("M_TravertinePlaster", "M_HonedLimestone", "M_BoardFormedConcrete"):
+            desat = mel.create_material_expression(mat, unreal.MaterialExpressionDesaturation, -440, -260)
+            c_des = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -580, -340)
+            c_des.r = 0.48 if mat_name == "M_TravertinePlaster" else 0.55
+            mel.connect_material_expressions(s_alb, "RGB", desat, "")
+            mel.connect_material_expressions(c_des, "", desat, "Fraction")
+            src_col = desat
+            src_pin = ""
+        mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -260, -240)
+        c_val = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -460, -80)
         c_val.r = brightness
-        mel.connect_material_expressions(s_alb, "RGB", mul, "A")
+        mel.connect_material_expressions(src_col, src_pin, mul, "A")
         mel.connect_material_expressions(c_val, "", mul, "B")
         mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
@@ -309,6 +363,8 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
         s_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 80)
         s_rgh.texture = rgh_tex
         s_rgh.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+        if uv_node:
+            mel.connect_material_expressions(uv_node, "", s_rgh, "UVs")
         c_min = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -500, -10)
         c_min.r = r_min
         c_max = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -500, 60)
@@ -325,6 +381,8 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
         s_nrm = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 320)
         s_nrm.texture = nrm_tex
         s_nrm.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+        if uv_node:
+            mel.connect_material_expressions(uv_node, "", s_nrm, "UVs")
         mel.connect_material_property(s_nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
 
     if ao_tex:
@@ -332,6 +390,8 @@ def build_pbr_material(mat_name, tex_prefix, brightness=1.0, r_min=0.2, r_max=0.
         s_ao = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -600, 540)
         s_ao.texture = ao_tex
         s_ao.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+        if uv_node:
+            mel.connect_material_expressions(uv_node, "", s_ao, "UVs")
         mel.connect_material_property(s_ao, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
 
     mel.recompile_material(mat)
@@ -783,8 +843,8 @@ def build_level():
 
     # Build all self-contained 2K PBR + SingleLayerWater + Puddle-Mask Slate + Mossy Granite materials!
     pbr_mats = {
-        src_name: build_pbr_material(mname, tprefix, bright, rmin, rmax, spec)
-        for src_name, (mname, tprefix, bright, rmin, rmax, spec) in PBR_MATERIAL_SPECS.items()
+        src_name: build_pbr_material(mname, tprefix, bright, rmin, rmax, spec, uv_mode, tile_cm)
+        for src_name, (mname, tprefix, bright, rmin, rmax, spec, uv_mode, tile_cm) in PBR_MATERIAL_SPECS.items()
     }
     pbr_mats["Mat_Wet_Basalt_Flagstone"] = create_puddle_slate_material()
     moss_mat = create_lush_moss_material()
@@ -798,8 +858,8 @@ def build_level():
     pbr_mats["Mat_Basalt_Curb"] = create_simple_pbr_mat(
         "M_BasaltCurbWet", (0.045, 0.046, 0.048, 1.0), rough=0.58, metal=0.0, force_rebuild=True
     )
-    pbr_mats["Mat_Acoustic_Plaster_Ceiling"] = create_simple_pbr_mat(
-        "M_AcousticPlaster", (0.64, 0.61, 0.57, 1.0), rough=0.88, metal=0.0, force_rebuild=True
+    pbr_mats["Mat_Acoustic_Plaster_Ceiling"] = build_pbr_material(
+        "M_AcousticPlaster", "T_TravertinePlaster", 1.02, 0.84, 0.96, 0.22, "floor", 190.0
     )
     pbr_mats["Mat_Skylight_Diffuser"] = create_simple_pbr_mat(
         "M_SkylightDiffuser", (0.86, 0.84, 0.80, 1.0), rough=0.22, metal=0.0, force_rebuild=True
@@ -900,27 +960,29 @@ def build_level():
     ]
     if fir_meshes:
         fir_twig_mat = create_fir_twig_opaque_material()
-        for fm in fir_meshes:
-            for s_i, smat in enumerate(fm.static_materials):
-                if "twig" in str(smat.material_slot_name).lower():
-                    fm.set_material(s_i, fir_twig_mat)
-            disable_nanite_full_res(fm)
-        # Place PNW conifers strictly OUTSIDE the entire museum footprint (X in [-920..+1160], Y in [-3300..0])
-        # so zero trunks or branches ever enter Sala I, II, or III!
+        # Use ONLY fir_tree_01_a_LOD0 (the zero-offset mesh!) — b & c have +600cm/+1200cm glTF pivot offsets
+        # that caused rotated trees to land inside Sala II!
+        fir_zero = next((m for m in fir_meshes if "_a_" in m.get_name().lower()), fir_meshes[0])
+        for s_i, smat in enumerate(fir_zero.static_materials):
+            if "twig" in str(smat.material_slot_name).lower():
+                fir_zero.set_material(s_i, fir_twig_mat)
+        disable_nanite_full_res(fir_zero)
+
+        # Every coordinate below is strictly >= 600cm OUTSIDE the museum exterior footprint (X in [-920..+1160], Y in [-3300..0])
         for f_i, (fx, fy, fz, fsc, frot) in enumerate([
             (-1850, -900, -140, 1.05, 28),
-            (-1650, -2100, -140, 1.15, 118),
-            (1750, -950, -140, 1.10, 205),
-            (1700, -2150, -140, 1.15, 298),
-            (320, -3950, -120, 1.25, 64),
+            (-1750, -2100, -140, 1.15, 118),
+            (1850, -950, -140, 1.10, 205),
+            (1850, -2200, -140, 1.15, 298),
+            (320, -4050, -120, 1.25, 64),
         ]):
             a = actor_sub.spawn_actor_from_object(
-                fir_meshes[f_i % len(fir_meshes)],
+                fir_zero,
                 unreal.Vector(fx, fy, fz),
                 unreal.Rotator(roll=0.0, pitch=0.0, yaw=float(frot)),
             )
             for s_i in range(a.static_mesh_component.get_num_materials()):
-                smat = fir_meshes[f_i % len(fir_meshes)].static_materials[s_i]
+                smat = fir_zero.static_materials[s_i]
                 if "twig" in str(smat.material_slot_name).lower():
                     a.static_mesh_component.set_material(s_i, fir_twig_mat)
             a.set_actor_scale3d(unreal.Vector(fsc, fsc, fsc))
